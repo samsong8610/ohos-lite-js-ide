@@ -79,6 +79,10 @@ export async function resolveDeviceTarget(
   return pick.label;
 }
 
+export function hdcServerGlobalArgs(): string[] {
+  return hdcGlobalArgs();
+}
+
 function hdcGlobalArgs(): string[] {
   const server = vscode.workspace.getConfiguration('ohjs.tools').get<string>('hdcServer', '').trim();
   if (!server) {
@@ -135,6 +139,7 @@ export async function runBuild(
   context: vscode.ExtensionContext,
   output: vscode.LogOutputChannel,
   runner: NodeProcessRunner,
+  opts?: { buildMode?: 'debug' | 'release'; record?: boolean },
 ): Promise<BuildResult> {
   const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (!root) throw new OhjsError('BLD-NO-PROJECT', 'No workspace folder');
@@ -142,7 +147,7 @@ export async function runBuild(
   const toolsCfg = vscode.workspace.getConfiguration('ohjs.tools');
   const backend = buildCfg.get<'auto' | 'fixture' | 'ace-loader'>('backend', 'auto');
   const aceLoaderPath = buildCfg.get<string>('aceLoaderPath', '').trim() || undefined;
-  const buildMode = buildCfg.get<'debug' | 'release'>('buildMode', 'release');
+  const buildMode = opts?.buildMode ?? buildCfg.get<'debug' | 'release'>('buildMode', 'release');
   const restoolPath = toolsCfg.get<string>('restoolPath', '').trim() || undefined;
   const platform = createHostPlatform();
   const autoProvision = backend === 'auto' || backend === 'ace-loader';
@@ -164,7 +169,7 @@ export async function runBuild(
         onBuildProgress: (msg) => output.info(msg),
       }),
   );
-  lastBuild = r;
+  if (opts?.record !== false) lastBuild = r;
   output.info(`build (${r.backend}): ${r.hapPath}`);
   return r;
 }

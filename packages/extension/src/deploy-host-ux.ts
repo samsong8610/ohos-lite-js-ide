@@ -28,11 +28,11 @@ export function formatOhjsHostError(e: unknown): { log: string; toast: string } 
 }
 
 export const DEP_NO_TARGET_HINT =
-  'Run OHJS: Refresh Devices. With mock hdc, set ohjs.tools.hdcPath and run `hdc tconn <ip>:8710` when no USB device is listed.';
+  'Plug in the Type-C OTG cable and run OHJS: Refresh Devices. If no USB device is listed, run `hdc tconn <ip>:8710` before debugging.';
 
 export function depNoTargetHint(configuredKey?: string): string {
   if (configuredKey?.trim()) {
-    return `Configured target "${configuredKey.trim()}" is not connected. Run OHJS: Refresh Devices or hdc tconn <ip>:8710.`;
+    return `Configured target "${configuredKey.trim()}" is not connected. Plug in Type-C OTG and run OHJS: Refresh Devices, or run hdc tconn <ip>:8710 for a network target.`;
   }
   return DEP_NO_TARGET_HINT;
 }

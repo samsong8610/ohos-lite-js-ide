@@ -8,7 +8,7 @@ import { HdcToolchainResolver, HdcTransport } from '@ohjs/transport-hdc';
 import { buildHdcToolchainContext } from '../hdc-context';
 import {
   createWorkspaceSession,
-  getLastBuild,
+  hdcServerGlobalArgs,
   readModuleInfo,
   resolveDeviceTarget,
   runBuild,
@@ -22,13 +22,6 @@ export function registerOhjsDebug(context: vscode.ExtensionContext): void {
       'ohjs',
       provider,
       vscode.DebugConfigurationProviderTriggerKind.Initial,
-    ),
-  );
-  context.subscriptions.push(
-    vscode.debug.registerDebugConfigurationProvider(
-      'ohjs',
-      provider,
-      vscode.DebugConfigurationProviderTriggerKind.Dynamic,
     ),
   );
 }
@@ -52,6 +45,12 @@ class OhjsDebugConfigurationProvider implements vscode.DebugConfigurationProvide
     _folder: vscode.WorkspaceFolder | undefined,
     config: vscode.DebugConfiguration,
   ): Promise<vscode.DebugConfiguration> {
+    return this.resolveDebugConfigurationBody(config);
+  }
+
+  private async resolveDebugConfigurationBody(
+    config: vscode.DebugConfiguration,
+  ): Promise<vscode.DebugConfiguration> {
     const cfg = { ...config };
     if (!cfg.type) cfg.type = 'ohjs';
     if (!cfg.request) cfg.request = 'launch';
@@ -69,10 +68,12 @@ class OhjsDebugConfigurationProvider implements vscode.DebugConfigurationProvide
     const ctx = await buildHdcToolchainContext(this.context, runner, session.profile.paths.firmwareManifest);
     const resolver = new HdcToolchainResolver(createHostPlatform());
     const bootstrap = resolver.locate(ctx);
-    const bootstrapTransport = new HdcTransport({ hdcPath: bootstrap.path, runner });
+    const globalArgs = hdcServerGlobalArgs();
+    const bootstrapTransport = new HdcTransport({ hdcPath: bootstrap.path, runner, globalArgs });
     const output = vscode.window.createOutputChannel('OHJS', { log: true });
     cfg.target = await resolveDeviceTarget(output, bootstrapTransport);
     cfg.hdcPath = bootstrap.path;
+    cfg.hdcGlobalArgs = globalArgs;
 
     const server = vscode.workspace.getConfiguration('ohjs.tools').get<string>('hdcServer', '').trim();
     if (server) cfg.hdcServer = server;
@@ -80,23 +81,20 @@ class OhjsDebugConfigurationProvider implements vscode.DebugConfigurationProvide
     cfg.deviceProfile = session.profile;
     cfg.workspaceFolder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 
-    if (cfg.preDeploy) {
-      let build = getLastBuild();
-      if (!build) {
-        await runBuild(this.context, output, runner);
-        build = getLastBuild();
-      }
-      if (build?.hapPath) cfg.hapPath = build.hapPath;
+    if (cfg.preDeploy !== false) {
+      const build = await runBuild(this.context, output, runner, { buildMode: 'debug', record: false });
+      if (build.hapPath) cfg.hapPath = build.hapPath;
+      if (build.debugLinesPath) cfg.debugLinesPath = build.debugLinesPath;
     }
 
     return cfg;
   }
 
   async resolveDebugConfigurationWithSubstitutedVariables(
-    folder: vscode.WorkspaceFolder | undefined,
+    _folder: vscode.WorkspaceFolder | undefined,
     config: vscode.DebugConfiguration,
   ): Promise<vscode.DebugConfiguration> {
-    return this.resolveDebugConfiguration(folder, config);
+    return config;
   }
 
   dispose(): void {

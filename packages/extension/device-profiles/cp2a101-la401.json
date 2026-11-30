@@ -22,7 +22,7 @@
   "connection": { "preferred": "tcp", "fallback": [], "tcpPort": 8710 },
   "paths": {
     "tmpDir": "/tmp/ohjs",
-    "snapshotFlag": "/data/ohjs/js_snapshot_enable",
+    "snapshotFlag": "/user/data/js_snapshot_enable",
     "appInstallRoot": "/storage/app/run",
     "firmwareManifest": "/etc/ohjs/runtime-manifest.json"
   },
@@ -34,7 +34,7 @@
     "stop": "aa terminate -p {bundle}",
     "log": "hilogcat -L {level}",
     "disableSignCheck": "bm set -s disable",
-    "setSnapshotMode": "touch {snapshotFlag}",
+    "setSnapshotMode": "mkdir -p /user/data && touch {snapshotFlag}",
     "setJsMode": "rm -f {snapshotFlag}",
     "checkMode": "ls {snapshotFlag}",
     "mkTmp": "mkdir -p {tmpDir}"
@@ -42,7 +42,6 @@
   "debug": {
     "port": 5001,
     "enableMethod": "flagFile",
-    "enableFlag": "/data/ohjs/debugger_enable",
     "requireDebugFirmware": true
   },
   "jerry": { "snapshotVersion": 49, "debuggerProtocol": 9, "cpointer32": null }

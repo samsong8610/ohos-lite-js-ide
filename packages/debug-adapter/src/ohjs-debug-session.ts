@@ -2,7 +2,12 @@
  * Copyright (c) 2026 ohos-lite-js-ide contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import { createHostPlatform, NodeProcessRunner, type IForwardHandle } from '@ohjs/core';
+import {
+  createHostPlatform,
+  NodeProcessRunner,
+  type IForwardHandle,
+  type IStreamingProcess,
+} from '@ohjs/core';
 import { sourceNameMatches } from '@ohjs/jerry-debug-client';
 import type {
   JerryDebugClient,
@@ -10,7 +15,7 @@ import type {
   JerryOutputEvent,
   JerryStoppedEvent,
 } from '@ohjs/jerry-debug-client';
-import { HdcTransport, LiteDeployService } from '@ohjs/transport-hdc';
+import { HdcTransport, LiteDeployService, formatHilogEntry, parseHilogLine } from '@ohjs/transport-hdc';
 import {
   LoggingDebugSession,
   InitializedEvent,
@@ -25,18 +30,28 @@ import {
   Source,
 } from '@vscode/debugadapter';
 import type { DebugProtocol } from '@vscode/debugprotocol';
-import { launchJerryOnDevice, teardownJerryOnDevice } from './device-lifecycle.js';
+import { launchJerryOnDevice, leaveJsDebugMode, enterJsDebugMode } from './device-lifecycle.js';
 import type { OhjsLaunchRequestArguments } from './launch-args.js';
 import { breakpointSourceName, resolveLocalSourcePath } from './source-paths.js';
+import {
+  lookupGeneratedLine,
+  lookupOriginalLine,
+  loadDebugLineTable,
+  type DebugLineTable,
+} from './debug-lines.js';
+import { StopGate } from './stop-gate.js';
 
-function mergeHdcEnv(hdcServer?: string): Record<string, string> {
+function launchGlobalArgs(launch: OhjsLaunchRequestArguments): string[] {
+  if (launch.hdcGlobalArgs) return launch.hdcGlobalArgs;
+  const server = launch.hdcServer?.trim();
+  if (!server) return [];
+  return ['-s', server.includes(':') ? server : `127.0.0.1:${server}`];
+}
+
+function processEnv(): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) {
     if (v != null) out[k] = v;
-  }
-  if (hdcServer?.trim()) {
-    const s = hdcServer.trim();
-    out.OHOS_HDC_SERVER_PORT = s.includes(':') ? s.split(':').pop()! : s;
   }
   return out;
 }
@@ -56,6 +71,12 @@ export class OhjsDebugSession extends LoggingDebugSession {
   private pendingBpByFile = new Map<string, DebugProtocol.SourceBreakpoint[]>();
   private stopOnEntry = true;
   private threadId = 1;
+  private lineTable?: DebugLineTable;
+  private readonly stopGate = new StopGate();
+  private restoreSnapshot = false;
+  private ending?: Promise<void>;
+  private logStream?: IStreamingProcess;
+  private logBuf = '';
 
   public constructor() {
     super('ohjs-debug.log');
@@ -88,15 +109,26 @@ export class OhjsDebugSession extends LoggingDebugSession {
     const launch = args as OhjsLaunchRequestArguments;
     this.launchArgs = launch;
     this.stopOnEntry = launch.stopOnEntry !== false;
+    this.ending = undefined;
+    this.restoreSnapshot = false;
+    let restore = false;
     try {
       const platform = createHostPlatform();
       this.runner = new NodeProcessRunner(platform);
       this.transport = new HdcTransport({
         hdcPath: launch.hdcPath,
         runner: this.runner,
-        env: mergeHdcEnv(launch.hdcServer),
+        globalArgs: launchGlobalArgs(launch),
+        env: processEnv(),
       });
       this.deploy = new LiteDeployService({ transport: this.transport, profile: launch.deviceProfile });
+      restore = await enterJsDebugMode(this.deploy, launch.target);
+      this.restoreSnapshot = restore;
+      const pre = await this.deploy.preflightDebugFirmware(launch.target);
+      this.console(
+        `probe: firmware ${pre.firmware}${pre.warning ? ` (${pre.warning})` : ''}\n` +
+          `probe: snapshot ${restore ? 'was on, switched to JS mode' : 'already JS mode'}\n`,
+      );
       if (launch.preDeploy && launch.hapPath) {
         const { remotePath } = await this.deploy.deployHap(launch.target, launch.hapPath);
         await this.deploy.install(launch.target, remotePath);
@@ -115,12 +147,20 @@ export class OhjsDebugSession extends LoggingDebugSession {
       );
       this.client = client;
       this.forward = forward;
+      this.lineTable = loadDebugLineTable(launch.debugLinesPath);
       this.wireClient(client);
+      this.console(`probe: Jerry protocol ${client.config.version}\n`);
+      for (const script of client.parsedScripts) this.console(`probe: script ${script.sourceName}\n`);
       if (client.stopped) {
-        this.sendStopped(client.location ? 'entry' : 'pause');
+        const reason = this.stopGate.note(client.location ? 'entry' : 'pause');
+        if (reason && !this.stopOnEntry) client.continue();
+        else if (reason) this.sendStopped(reason);
       }
+      await this.startDeviceLogs(launch.target);
       this.sendResponse(response);
     } catch (e) {
+      this.restoreSnapshot = restore;
+      await this.endSession();
       this.sendErrorResponse(response, 1001, (e as Error).message);
     }
   }
@@ -128,7 +168,8 @@ export class OhjsDebugSession extends LoggingDebugSession {
   private wireClient(client: JerryDebugClient): void {
     client.on('stopped', (ev: JerryStoppedEvent) => {
       const reason = ev.reason === 'breakpoint' ? 'breakpoint' : ev.reason === 'step' ? 'step' : 'pause';
-      this.sendStopped(reason);
+      const emit = this.stopGate.note(reason);
+      if (emit) this.sendStopped(emit);
     });
     client.on('output', (ev: JerryOutputEvent) => {
       this.sendEvent(new OutputEvent(ev.text, outputCategory(ev)));
@@ -136,7 +177,8 @@ export class OhjsDebugSession extends LoggingDebugSession {
     client.on('breakpointResolved', (bp: JerryBreakpoint) => {
       this.sendBreakpointEvent(bp);
     });
-    client.on('scriptParsed', () => {
+    client.on('scriptParsed', (script) => {
+      this.console(`probe: script ${script.sourceName}\n`);
       this.applyPendingBreakpoints();
     });
     client.on('close', () => {
@@ -153,13 +195,16 @@ export class OhjsDebugSession extends LoggingDebugSession {
   }
 
   private sendBreakpointEvent(bp: JerryBreakpoint): void {
-    const local = resolveLocalSourcePath(bp.sourceName, this.launchArgs?.workspaceFolder, this.sourceCache);
+    const mapped = this.lineTable ? lookupOriginalLine(this.lineTable, bp.sourceName, bp.line) : undefined;
+    const local =
+      mapped?.sourcePath ??
+      resolveLocalSourcePath(bp.sourceName, this.launchArgs?.workspaceFolder, this.sourceCache);
     if (!local) return;
     this.sendEvent(
       new BreakpointEvent('changed', {
         id: bp.id,
         verified: bp.verified,
-        line: bp.line,
+        line: mapped?.origLine ?? bp.line,
         source: { path: local },
       }),
     );
@@ -167,9 +212,9 @@ export class OhjsDebugSession extends LoggingDebugSession {
 
   protected override configurationDoneRequest(response: DebugProtocol.ConfigurationDoneResponse): void {
     this.applyPendingBreakpoints();
-    if (!this.stopOnEntry && this.client?.stopped) {
-      this.client.continue();
-    }
+    const opened = this.stopGate.open(this.stopOnEntry, !!this.client?.stopped);
+    if (opened.continueRun) this.client?.continue();
+    else if (opened.emit) this.sendStopped(opened.emit);
     this.sendResponse(response);
   }
 
@@ -201,19 +246,41 @@ export class OhjsDebugSession extends LoggingDebugSession {
     if (!client) {
       return req.map((r) => new Breakpoint(false, r.line));
     }
-    const jerryName = breakpointSourceName(sourcePath, this.launchArgs?.workspaceFolder);
     const source = new Source(pathBasename(sourcePath), sourcePath);
-    const existing = client.breakpointList.filter((b) => sourceNameMatches(jerryName, b.sourceName));
-    for (const b of existing) client.clearBreakpoint(b.id);
+    const planned = req.map((r) => ({ r, target: this.breakpointTarget(sourcePath, r.line) }));
+    const jerryNames = new Set(planned.flatMap((p) => (p.target ? [p.target.jerryName] : [])));
+    for (const name of jerryNames) {
+      const existing = client.breakpointList.filter((b) => sourceNameMatches(name, b.sourceName));
+      for (const b of existing) client.clearBreakpoint(b.id);
+    }
 
     const out: Breakpoint[] = [];
-    for (const r of req) {
-      const lines = client.breakableLines(jerryName);
-      const breakable = lines.includes(r.line);
-      const bp = breakable ? client.setBreakpoint(jerryName, r.line) : undefined;
+    for (const { r, target } of planned) {
+      if (!target) {
+        out.push(new Breakpoint(false, r.line, undefined, source));
+        continue;
+      }
+      const lines = client.breakableLines(target.jerryName);
+      const breakable = lines.includes(target.line);
+      const bp = breakable ? client.setBreakpoint(target.jerryName, target.line) : undefined;
       out.push(new Breakpoint(!!bp?.verified, r.line, undefined, source));
     }
     return out;
+  }
+
+  private breakpointTarget(
+    sourcePath: string,
+    editorLine: number,
+  ): { jerryName: string; line: number } | undefined {
+    if (this.lineTable && this.lineTable.files.length > 0) {
+      const hit = lookupGeneratedLine(this.lineTable, sourcePath, editorLine);
+      if (!hit) return undefined;
+      return { jerryName: hit.jerrySuffix, line: hit.genLine };
+    }
+    return {
+      jerryName: breakpointSourceName(sourcePath, this.launchArgs?.workspaceFolder),
+      line: editorLine,
+    };
   }
 
   protected override threadsRequest(response: DebugProtocol.ThreadsResponse): void {
@@ -235,11 +302,14 @@ export class OhjsDebugSession extends LoggingDebugSession {
     const bt = await client.backtrace({ total: true, minDepth: start, maxDepth: start + levels });
     const frames: StackFrame[] = bt.frames.map((f) => {
       const loc = f.location;
+      const mapped =
+        loc && this.lineTable ? lookupOriginalLine(this.lineTable, loc.sourceName, loc.line) : undefined;
       const srcPath =
-        loc && resolveLocalSourcePath(loc.sourceName, this.launchArgs?.workspaceFolder, this.sourceCache);
+        mapped?.sourcePath ??
+        (loc && resolveLocalSourcePath(loc.sourceName, this.launchArgs?.workspaceFolder, this.sourceCache));
       const source = srcPath ? new Source(pathBasename(srcPath), srcPath) : undefined;
       const name = loc?.functionName ? loc.functionName : '(program)';
-      return new StackFrame(f.index, name, source, loc?.line ?? 0);
+      return new StackFrame(f.index, name, source, mapped?.origLine ?? loc?.line ?? 0);
     });
     response.body = { stackFrames: frames, totalFrames: bt.total ?? frames.length };
     this.sendResponse(response);
@@ -366,10 +436,19 @@ export class OhjsDebugSession extends LoggingDebugSession {
     this.sendEvent(new TerminatedEvent());
   }
 
-  private async endSession(): Promise<void> {
+  private endSession(): Promise<void> {
+    if (!this.ending) this.ending = this.finishSession();
+    return this.ending;
+  }
+
+  private async finishSession(): Promise<void> {
     const launch = this.launchArgs;
     if (launch && this.deploy) {
-      await teardownJerryOnDevice({ deploy: this.deploy }, launch.target, this.client, this.forward);
+      await this.stopDeviceLogs(launch.target);
+      await leaveJsDebugMode({ deploy: this.deploy }, launch.target, this.client, this.forward, {
+        bundle: launch.bundle,
+        restoreSnapshot: this.restoreSnapshot,
+      });
     } else {
       try {
         this.client?.close();
@@ -382,10 +461,59 @@ export class OhjsDebugSession extends LoggingDebugSession {
         /* ignore */
       }
     }
+    this.restoreSnapshot = false;
     this.client = undefined;
     this.forward = undefined;
     this.runner?.disposeAll();
     this.runner = undefined;
+  }
+
+  private console(text: string): void {
+    this.sendEvent(new OutputEvent(text, 'console'));
+  }
+
+  private async startDeviceLogs(target: string): Promise<void> {
+    if (!this.deploy) return;
+    try {
+      await this.deploy.stopLogCapture(target);
+      await this.deploy.startLogCapture(target);
+      const stream = this.deploy.tailLogStream(target);
+      this.logStream = stream;
+      stream.onStdout((chunk) => this.onLogChunk(chunk));
+      stream.onStderr((chunk) => {
+        if (chunk.trim()) this.sendEvent(new OutputEvent(chunk, 'stderr'));
+      });
+    } catch (e) {
+      this.console(`hilog: ${(e as Error).message}\n`);
+    }
+  }
+
+  private onLogChunk(chunk: string): void {
+    this.logBuf += chunk;
+    const parts = this.logBuf.split(/\r?\n/);
+    this.logBuf = parts.pop() ?? '';
+    for (const line of parts) {
+      if (!line.trim()) continue;
+      this.console(`${formatHilogEntry(parseHilogLine(line))}\n`);
+    }
+  }
+
+  private async stopDeviceLogs(target: string): Promise<void> {
+    const stream = this.logStream;
+    this.logStream = undefined;
+    this.logBuf = '';
+    if (stream) {
+      try {
+        await stream.kill();
+      } catch {
+        /* ignore */
+      }
+    }
+    try {
+      await this.deploy?.stopLogCapture(target);
+    } catch {
+      /* ignore */
+    }
   }
 }
 

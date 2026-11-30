@@ -8,4 +8,6 @@ export interface BuildResult {
   hapPath: string;
   module: FaModuleInfo;
   backend: 'fixture' | 'ace-loader';
+  /** Host line table for a debug HAP. Absent for release builds. */
+  debugLinesPath?: string;
 }

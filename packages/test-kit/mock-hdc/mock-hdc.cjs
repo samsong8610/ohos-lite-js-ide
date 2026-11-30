@@ -248,6 +248,8 @@ function runOne(t, c) {
     case 'mkdir':
       for (const p of paths) fs.mkdirSync(devPath(t, p), { recursive: flags.includes('-p') });
       return 0;
+    case 'chmod':
+      return 0;
     case 'touch':
       for (const p of paths) fs.writeFileSync(devPath(t, p), '');
       return 0;

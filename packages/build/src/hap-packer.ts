@@ -15,6 +15,7 @@ import {
   stageEntryResources,
   type FaResourceEntry,
 } from './lite-resources';
+import { applyDebugLines, writeDebugLineTable, type DebugLineTable } from './debug-lines';
 import { repairNegatedWebpackIife } from './webpack-iife';
 import { packStagingToHap } from './zip-hap';
 
@@ -120,13 +121,21 @@ function repairWebpackBundles(dir: string): void {
   }
 }
 
+export interface StageJsOptions {
+  /** Release gold HAP requires a JRRY1 `.bc` beside every `.js`. Debug packs are JS only. */
+  requireBytecode?: boolean;
+  /** Rewrite bundles from source maps and return the host line table. */
+  debugLines?: boolean;
+}
+
 /** Resolve webpack output to `assets/js/<srcPath>/…`. */
 export function stageJsAbilityTree(
   jsBuildDir: string,
   jsSourceRoot: string,
   srcPath: string,
   destAbilityDir: string,
-): void {
+  opts?: StageJsOptions,
+): DebugLineTable | undefined {
   fs.rmSync(destAbilityDir, { recursive: true, force: true });
   fs.mkdirSync(destAbilityDir, { recursive: true });
 
@@ -134,10 +143,12 @@ export function stageJsAbilityTree(
   if (fs.existsSync(webpackAbilityDir)) {
     copyDir(webpackAbilityDir, destAbilityDir);
   }
+  const table = opts?.debugLines ? applyDebugLines(destAbilityDir, jsSourceRoot) : undefined;
   repairWebpackBundles(destAbilityDir);
 
   ensureJsAbilitySidecars(destAbilityDir, jsSourceRoot);
-  validateJerryBytecodeTree(destAbilityDir);
+  if (opts?.requireBytecode !== false) validateJerryBytecodeTree(destAbilityDir);
+  return table;
 }
 
 /** DevEco-shaped `pack.info` beside the install HAP. */
@@ -203,6 +214,9 @@ export interface FaHapPackInput {
   packInfoPath?: string;
   runner: IProcessRunner;
   restoolPath?: string;
+  /** `debug` skips Jerry `.bc` checks and writes {@link debugLinesPath}. */
+  buildMode?: 'debug' | 'release';
+  debugLinesPath?: string;
 }
 
 /**
@@ -240,7 +254,12 @@ export async function packFaHap(input: FaHapPackInput): Promise<void> {
   fs.writeFileSync(configStagingPath, JSON.stringify(packaged));
 
   const jsDest = path.join(staging, 'assets', 'js', layout.jsSrcPath);
-  stageJsAbilityTree(input.jsBuildDir, input.jsSourceRoot, layout.jsSrcPath, jsDest);
+  const debug = input.buildMode === 'debug';
+  const table = stageJsAbilityTree(input.jsBuildDir, input.jsSourceRoot, layout.jsSrcPath, jsDest, {
+    requireBytecode: !debug,
+    debugLines: debug,
+  });
+  if (input.debugLinesPath) writeDebugLineTable(input.debugLinesPath, table ?? { files: [] });
 
   const packInfoStaging = path.join(staging, 'pack.info');
   writePackInfo(configStagingPath, packInfoStaging, {

@@ -10,7 +10,12 @@ import type { JerryDebugClient } from '@ohjs/jerry-debug-client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HdcTransport } from '@ohjs/transport-hdc';
 import { LiteDeployService } from '@ohjs/transport-hdc';
-import { launchJerryOnDevice, teardownJerryOnDevice } from './device-lifecycle.js';
+import {
+  launchJerryOnDevice,
+  teardownJerryOnDevice,
+  enterJsDebugMode,
+  leaveJsDebugMode,
+} from './device-lifecycle.js';
 
 const USB = '7001005458323933328a01ab';
 
@@ -115,6 +120,28 @@ describe('launchJerryOnDevice lifecycle', () => {
       ),
     ).rejects.toMatchObject({ code: 'DEP-START-FAILED' });
     expect(mock.calls().join(' ')).toMatch(/rm -f \/data\/ohjs\/debug\.\*/);
+    runner.disposeAll();
+  });
+
+  it('removes the snapshot flag for JS mode and restores it when the session ends', async () => {
+    mock = createMockHdc({
+      targets: [{ key: USB, state: 'Connected' }],
+    });
+    const runner = new NodeProcessRunner(createHostPlatform());
+    const transport = new HdcTransport({ hdcPath: mock.hdcPath, runner, env: mock.env });
+    const deploy = new LiteDeployService({ transport, profile: loadProfile() });
+    await transport.shell(USB, 'mkdir -p /user/data && touch /user/data/js_snapshot_enable');
+
+    const restore = await enterJsDebugMode(deploy, USB);
+    expect(restore).toBe(true);
+    expect((await transport.shell(USB, 'ls /user/data/js_snapshot_enable')).exitCode).not.toBe(0);
+
+    await leaveJsDebugMode({ deploy }, USB, undefined, undefined, {
+      bundle: 'com.example.app',
+      restoreSnapshot: restore,
+    });
+    expect((await transport.shell(USB, 'ls /user/data/js_snapshot_enable')).exitCode).toBe(0);
+    expect(mock.calls().join(' ')).toMatch(/aa terminate/);
     runner.disposeAll();
   });
 });

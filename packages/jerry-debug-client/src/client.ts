@@ -159,8 +159,8 @@ export class JerryDebugClient extends EventEmitter<JerryClientEvents> {
     const sock = createConnection({ host, port });
     sock.setNoDelay(true);
     await new Promise<void>((resolve, reject) => {
-      sock.once('connect', resolve);
-      sock.once('error', reject);
+      sock.once('connect', () => resolve());
+      sock.once('error', (err: NodeJS.ErrnoException) => reject(err));
     });
     return JerryDebugClient.attach(sock, opts.timeoutMs);
   }

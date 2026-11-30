@@ -55,6 +55,29 @@ export class LiteDeployService {
     await this.opts.transport.shell(target, cmd, { token });
   }
 
+  /** True when the snapshot flag file exists (engine runs `.bc` instead of JS). */
+  async snapshotFlagPresent(target: string, token?: CancellationToken): Promise<boolean> {
+    const cmd = renderCommand(this.opts.profile.commands.checkMode, {
+      snapshotFlag: this.opts.profile.paths.snapshotFlag,
+    });
+    const { exitCode } = await this.opts.transport.shell(target, cmd, { token });
+    return exitCode === 0;
+  }
+
+  async setJsMode(target: string, token?: CancellationToken): Promise<void> {
+    const cmd = renderCommand(this.opts.profile.commands.setJsMode, {
+      snapshotFlag: this.opts.profile.paths.snapshotFlag,
+    });
+    await this.opts.transport.shell(target, cmd, { token });
+  }
+
+  async setSnapshotMode(target: string, token?: CancellationToken): Promise<void> {
+    const cmd = renderCommand(this.opts.profile.commands.setSnapshotMode, {
+      snapshotFlag: this.opts.profile.paths.snapshotFlag,
+    });
+    await this.opts.transport.shell(target, cmd, { token });
+  }
+
   async preflightDebugFirmware(target: string, token?: CancellationToken): Promise<DeployPreflight> {
     const tpl = this.opts.profile.commands.disableSignCheck;
     const cmd = renderCommand(tpl, { tmpDir: this.opts.profile.paths.tmpDir });
@@ -112,12 +135,17 @@ export class LiteDeployService {
     if (!r.ok) throw new OhjsError('DEP-UNINSTALL-FAILED', r.message, { raw: output });
   }
 
-  async startApp(target: string, app: DeployAppIdentity, token?: CancellationToken): Promise<void> {
+  async startApp(
+    target: string,
+    app: DeployAppIdentity,
+    token?: CancellationToken,
+    timeoutMs?: number,
+  ): Promise<string> {
     const cmd = renderCommand(this.opts.profile.commands.start, {
       bundle: app.bundle,
       ability: app.ability,
     });
-    const { output } = await this.opts.transport.shell(target, cmd, { token });
+    const { output } = await this.opts.transport.shell(target, cmd, { token, timeoutMs });
     const r = parseAaStartOutput(output);
     if (!r.ok) {
       await this.clearDebugMarkers(target, token);
@@ -126,6 +154,7 @@ export class LiteDeployService {
         hint: deployFailureHint('aa', output),
       });
     }
+    return output;
   }
 
   async stopApp(target: string, bundle: string, token?: CancellationToken): Promise<void> {

@@ -20,7 +20,7 @@ export function defaultLogCapturePaths(tmpDir: string): LogCapturePaths {
 /** Starts background hilogcat on the device (pid file lifecycle). */
 export function shellStartLogCapture(paths: LogCapturePaths): string {
   const { tmpDir, captureFile, pidFile } = paths;
-  return `mkdir -p ${tmpDir}; hilogcat > ${captureFile} & echo $! > ${pidFile}`;
+  return `mkdir -p ${tmpDir}; setsid hilogcat > ${captureFile} 2>&1 < /dev/null & echo $! > ${pidFile}`;
 }
 
 /** Stops the background hilogcat started with {@link shellStartLogCapture}. */
@@ -30,5 +30,5 @@ export function shellStopLogCapture(paths: Pick<LogCapturePaths, 'pidFile'>): st
 
 /** Follow the capture file for live host-side streaming (after start). */
 export function shellTailLogCapture(captureFile: string): string {
-  return `tail -F ${captureFile}`;
+  return `tail -f ${captureFile}`;
 }

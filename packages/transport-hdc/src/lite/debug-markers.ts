@@ -14,7 +14,7 @@ export function debugMarkerRemotePath(bundle: string, dir = DEFAULT_DEBUG_MARKER
 export function shellCreateDebugMarker(bundle: string, dir = DEFAULT_DEBUG_MARKER_DIR): string {
   const file = debugMarkerRemotePath(bundle, dir);
   const base = dir.replace(/\/$/, '');
-  return `mkdir -p ${base} && touch ${file}`;
+  return `mkdir -p ${base} && chmod 755 ${base} && touch ${file} && chmod 644 ${file}`;
 }
 
 export function shellClearDebugMarkers(dir = DEFAULT_DEBUG_MARKER_DIR): string {

@@ -12,6 +12,7 @@ export * from './ace-loader-provision';
 export * from './ace-loader-backend';
 export * from './fa-prep';
 export * from './hap-packer';
+export * from './debug-lines';
 export * from './hap-paths';
 export * from './lite-resources';
 export * from './lite-restool';

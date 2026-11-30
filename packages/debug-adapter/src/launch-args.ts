@@ -24,4 +24,11 @@ export interface OhjsLaunchRequestArguments extends DebugProtocol.LaunchRequestA
   workspaceFolder?: string;
   stopOnEntry?: boolean;
   trace?: boolean;
+  /** Host line table from a debug build (`.ohjs/build/debug-lines.json`). */
+  debugLinesPath?: string;
+  /**
+   * hdc client global args shared with the extension (`-s` only for a non-default server).
+   * Empty for the default server used by USB OTG.
+   */
+  hdcGlobalArgs?: string[];
 }

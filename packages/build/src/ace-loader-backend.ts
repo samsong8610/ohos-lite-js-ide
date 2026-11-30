@@ -135,11 +135,12 @@ export async function runAceLoaderBuild(
     });
   }
 
-  preflightWebpackJerryBytecode(jsOutDir, jsSrcPath);
+  if (buildMode !== 'debug') preflightWebpackJerryBytecode(jsOutDir, jsSrcPath);
 
   const hapPath = devecoHapOutputPath(module);
   const packInfoPath = devecoPackInfoOutputPath(module);
   const jsSourceRoot = findJsSourceRoot(module.moduleRoot, module.configPath);
+  const debugLinesPath = buildMode === 'debug' ? path.join(opts.outDir, 'debug-lines.json') : undefined;
   await packFaHap({
     module,
     jsBuildDir: jsOutDir,
@@ -149,11 +150,13 @@ export async function runAceLoaderBuild(
     packInfoPath,
     runner,
     restoolPath: opts.restoolPath,
+    buildMode,
+    debugLinesPath,
   });
 
   if (!fs.existsSync(hapPath)) {
     throw new OhjsError('BLD-FAILED', 'ace-loader build did not produce a HAP', { hint: hapPath });
   }
 
-  return { hapPath, module, backend: 'ace-loader' };
+  return { hapPath, module, backend: 'ace-loader', ...(debugLinesPath ? { debugLinesPath } : {}) };
 }

@@ -13,7 +13,7 @@ describe('debug marker cleanup', () => {
   it('creates bundle-specific marker path', () => {
     expect(debugMarkerRemotePath('com.example.app')).toBe('/data/ohjs/debug.com.example.app');
     expect(shellCreateDebugMarker('com.example.app')).toBe(
-      'mkdir -p /data/ohjs && touch /data/ohjs/debug.com.example.app',
+      'mkdir -p /data/ohjs && chmod 755 /data/ohjs && touch /data/ohjs/debug.com.example.app && chmod 644 /data/ohjs/debug.com.example.app',
     );
   });
 });
