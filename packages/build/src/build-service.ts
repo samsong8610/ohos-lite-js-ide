@@ -14,6 +14,7 @@ import {
 import { runAceLoaderBuild, type AceBuildMode } from './ace-loader-backend';
 import { buildIntentFromOptions } from './build-intent';
 import { runFixtureBuild } from './fixture-backend';
+import { assertPageScripts } from './js-binding-check';
 import { parseFaConfigJson } from './project-info';
 import type { BuildResult } from './types';
 
@@ -73,6 +74,7 @@ export async function buildProject(
   const configPath = findConfigJson(opts.workspaceRoot);
   if (!configPath) throw new OhjsError('BLD-NO-PROJECT', 'No src/main/config.json found in workspace');
   const text = fs.readFileSync(configPath, 'utf8');
+  assertPageScripts(configPath);
   const module = parseFaConfigJson(text, configPath);
   const outDir = opts.outDir ?? path.join(opts.workspaceRoot, '.ohjs', 'build');
   const backend = opts.backend ?? (process.env.OHJS_BUILD_BACKEND as BuildBackendKind | undefined) ?? 'auto';

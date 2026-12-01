@@ -7,6 +7,7 @@ export * from './types';
 export * from './build-service';
 export * from './build-intent';
 export * from './hap-layout';
+export * from './js-binding-check';
 export * from './ace-loader-config';
 export * from './ace-loader-provision';
 export * from './ace-loader-backend';

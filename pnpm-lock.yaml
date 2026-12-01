@@ -47,6 +47,9 @@ importers:
       '@ohjs/core':
         specifier: workspace:*
         version: link:../core
+      '@ohjs/language-server':
+        specifier: workspace:*
+        version: link:../language-server
       yazl:
         specifier: ^3.3.1
         version: 3.3.1

@@ -11,6 +11,7 @@
   ],
   "dependencies": {
     "@ohjs/core": "workspace:*",
+    "@ohjs/language-server": "workspace:*",
     "yazl": "^3.3.1"
   }
 }

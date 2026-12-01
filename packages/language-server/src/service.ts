@@ -18,6 +18,7 @@ import { completeHml, type HmlCompletion } from './hml/completion';
 import { validateHml, type HmlDiagnostic, type HmlProjectContext } from './hml/diagnostics';
 import { parseHml, walk, type HmlDocument } from './hml/parser';
 import { SchemaView } from './hml/schema-view';
+import { checkJsBindings } from './js/bindings';
 import { checkSystemModules } from './js/system-modules';
 import { checkFeatureMethods, methodCalls } from './js/feature-methods';
 import { completeThis } from './js/this-completion';
@@ -237,6 +238,7 @@ export class OhjsLanguageService {
                   },
                 ];
           }),
+          ...(r.ast ? checkJsBindings(r.ast).map((f) => ({ rule: f.rule, message: f.message, range: f })) : []),
           ...(r.ast && caps ? findUnsupportedBuiltins(r.ast, caps) : []).map((b) => ({
             rule: 'js/unsupported-builtin' as const,
             range: b,

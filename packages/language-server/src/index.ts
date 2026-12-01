@@ -42,6 +42,7 @@ export { validateConfig, readConfig, REQUIRED_DEVICE_TYPE, HOME_PAGE } from './p
 export { i18nKeys, interpolations, translationRefs } from './project/i18n';
 export { moduleLayout, type ModuleLayout } from './project/layout';
 export { checkSystemModules } from './js/system-modules';
+export { checkJsBindings, type JsBindingFinding } from './js/bindings';
 export {
   completeThis,
   PAGE_LIFECYCLE,

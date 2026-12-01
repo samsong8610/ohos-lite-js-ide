@@ -163,7 +163,7 @@ describe('OhjsLanguageService: page companions (.js ViewModel, .hml for CSS)', (
       }),
     ]);
     expect(svc.validate(TextDocument.create('file:///p/a.less', 'less', 1, '.a { &:hover {} }'))).toEqual([]);
-    expect(svc.validate(TextDocument.create('file:///p/a.js', 'javascript', 1, 'x'))).toEqual([]);
+    expect(svc.validate(TextDocument.create('file:///p/a.js', 'javascript', 1, 'var x = 1; x;'))).toEqual([]);
     files.set('file:///p/pages/index/index.hml', '<list class="l"></list>');
     const items = svc.complete(css, { line: 0, character: 11 });
     const fd = items.find((i) => i.label === 'flex-direction')!;
@@ -206,7 +206,7 @@ describe('OhjsLanguageService: JS syntax tiers, config.json and i18n (FR-LANG-00
     const js = doc(
       'js/default/pages/index/index.js',
       'javascript',
-      'export default {\n  onInit() {\n    let a = () => `x${1 ** 2}`;\n    var b = a?.c;\n  }\n};\n// ohjs-disable-next-line js/es6-syntax\nvar c = a ?? 1;',
+      'export default {\n  onInit() {\n    let a = () => `x${1 ** 2}`;\n    var b = a?.c; b;\n  }\n};\n// ohjs-disable-next-line js/es6-syntax\nvar c = 1 ?? 2; c;',
     );
     const d = svc.validate(js);
     expect(d.map((x) => [x.code, x.severity, x.range.start.line, x.message])).toEqual([
@@ -228,7 +228,7 @@ describe('OhjsLanguageService: JS syntax tiers, config.json and i18n (FR-LANG-00
     const js = doc(
       'js/default/pages/index/index.js',
       'javascript',
-      'var f = () => ({...o});\nasync function load() {}\nfunction* gen() {}\nvar e = Object.entries({});\nvar ok = Object.assign({}, new Map(), [1].entries());\nvar r = /a+/;',
+      'var o = {}; var f = () => ({...o}); f;\nasync function load() {} load();\nfunction* gen() {} gen();\nvar e = Object.entries({}); e;\nvar ok = Object.assign({}, new Map(), [1].entries()); ok;\nvar r = /a+/; r;',
     );
     const view = (): Array<[unknown, unknown, number]> =>
       svc.validate(js).map((x) => [x.code, x.severity, x.range.start.line]);
@@ -339,16 +339,28 @@ describe('OhjsLanguageService: @system modules and this. completion (FR-LANG-007
   const svc = new OhjsLanguageService(new SchemaRegistry());
   const js = (text: string, name = 'pages/index/index.js') =>
     TextDocument.create(`file:///w/entry/src/main/js/default/${name}`, 'javascript', 1, text);
+  it('js/undef fails a strict-mode assignment before the bundle runs', () => {
+    const d = svc.validate(
+      js("import app from '@system.app';\nexport default { onExit() { i = 1; app.terminate(); } };"),
+    );
+    expect(d.map((x) => [x.code, x.severity, x.message])).toEqual([
+      [
+        'js/undef',
+        DiagnosticSeverity.Error,
+        "Undeclared variable 'i'. The page bundle is strict mode, so this throws ReferenceError when it runs. Declare it with var.",
+      ],
+    ]);
+  });
   it('js/unknown-system-module merged with syntax findings in source order; switchable', () => {
     const d = svc.validate(
-      js("var a = b?.c;\nimport f from '@system.fetch';\nimport r from '@system.router';"),
+      js("var b = {}; var a = b?.c; a;\nimport f from '@system.fetch'; f;\nimport r from '@system.router'; r;"),
     );
     expect(d.map((x) => [x.code, x.range.start.line])).toEqual([
       ['js/es6-syntax', 0],
       ['js/unknown-system-module', 1],
     ]);
     svc.settings = { rules: { 'js/unknown-system-module': 'off' } };
-    expect(svc.validate(js("import f from '@system.fetch';"))).toEqual([]);
+    expect(svc.validate(js("import f from '@system.fetch'; f;"))).toEqual([]);
     svc.settings = {};
     expect(svc.registry.modules).toBe(svc.registry.modules);
   });
@@ -378,7 +390,7 @@ describe('OhjsLanguageService: @system modules and this. completion (FR-LANG-007
     fs.writeFileSync(path.join(d, 'v9.9', 'components.json'), JSON.stringify(fixtureSchema()));
     const s = new OhjsLanguageService(new SchemaRegistry(d, '9.9'));
     expect(s.registry.modules).toBeUndefined();
-    expect(s.validate(js("import f from '@system.nope';"))).toEqual([]);
+    expect(s.validate(js("import f from '@system.nope'; f;"))).toEqual([]);
     fs.rmSync(d, { recursive: true, force: true });
   });
 });
