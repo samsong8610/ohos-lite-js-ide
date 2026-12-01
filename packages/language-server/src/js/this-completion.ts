@@ -10,8 +10,9 @@ export const PAGE_LIFECYCLE = ['onInit', 'onReady', 'onShow', 'onHide', 'onDestr
 export const APP_LIFECYCLE = ['onCreate', 'onDestroy'] as const;
 
 /**
- * Members the lite runtime puts on every ViewModel: `$refs`/`$app` (js_fwk_common.h ATTR_REFS/ATTR_APP),
- * `$watch` (runtime-core ViewModel.prototype), `$t` (localization_module.cpp; `$tc` only with LOCALIZATION_PLURAL).
+ * Members the lite runtime puts on a page ViewModel.
+ * `$refs` is written onto the page while rendering. `$t` and `$watch` live on ViewModel.prototype.
+ * `$app` is not one of them: the engine hangs the app object on the global `$app`, read with `getApp().data`.
  */
 export const FRAMEWORK_MEMBERS: ReadonlyArray<{
   name: string;
@@ -23,25 +24,19 @@ export const FRAMEWORK_MEMBERS: ReadonlyArray<{
     name: '$refs',
     kind: 'property',
     detail: 'Record<string, element>',
-    doc: 'Elements with a `ref` attribute in this page.',
-  },
-  {
-    name: '$app',
-    kind: 'property',
-    detail: 'app.js ViewModel',
-    doc: 'The application object defined in app.js.',
+    doc: 'Elements with a `ref` attribute in this page. Available from onReady.',
   },
   {
     name: '$t',
     kind: 'function',
     detail: '$t(path: string, params?: object): string',
-    doc: 'Translates an i18n key from `i18n/<locale>.json`.',
+    doc: 'Translates an i18n key from `i18n/<locale>.json`. The key may contain dots. The second argument is the placeholder object.',
   },
   {
     name: '$watch',
     kind: 'function',
-    detail: '$watch(getter, callback): Observer',
-    doc: 'Watches a data expression and calls `callback(newValue)` when it changes.',
+    detail: '$watch(getter: () => any, callback: (newValue, oldValue) => void)',
+    doc: 'getter is called immediately as getter.call(page) and must be a function that reads the field with this. callback is called as callback.call(page, newValue, oldValue).',
   },
 ];
 

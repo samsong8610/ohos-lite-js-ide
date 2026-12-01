@@ -204,6 +204,7 @@
               "js/undef",
               "js/duplicate-key",
               "js/strict-syntax",
+              "js/watch-getter",
               "js/unused",
               "js/unreachable",
               "prj/missing-app-module",

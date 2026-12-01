@@ -10,7 +10,7 @@ import type { Node } from 'acorn';
  * becomes a ReferenceError only when that line runs.
  */
 export interface JsBindingFinding {
-  rule: 'js/undef' | 'js/duplicate-key' | 'js/unreachable' | 'js/unused' | 'js/strict-syntax';
+  rule: 'js/undef' | 'js/duplicate-key' | 'js/unreachable' | 'js/unused' | 'js/strict-syntax' | 'js/watch-getter';
   message: string;
   start: number;
   end: number;
@@ -75,6 +75,11 @@ const GLOBALS = new Set([
   'clearTimeout',
   'setInterval',
   'clearInterval',
+  // Injected by the lite JS framework and ace-loader. getApp() is the documented way to read app.js.
+  'getApp',
+  'canIUse',
+  'requireNative',
+  'require',
   // Names the device capability table already judges (available or not). Missing ones stay on
   // js/unsupported-builtin, so this rule does not also tell the user to declare them with var.
   'eval',
@@ -505,6 +510,7 @@ function walkAssignTarget(node: AnyNode, from: Scope, findings: JsBindingFinding
 
 function walkExpr(node: AnyNode | null | undefined, from: Scope, findings: JsBindingFinding[]): void {
   if (!node) return;
+  reportWatchGetter(node, findings);
   switch (node.type) {
     case 'Identifier':
       ref(node, from, findings, false);
@@ -587,6 +593,28 @@ function walkExpr(node: AnyNode | null | undefined, from: Scope, findings: JsBin
       }
     }
   }
+}
+
+/** `ViewModel.prototype.$watch` calls `getter.call(page)` immediately. A string path has no `call`. */
+function reportWatchGetter(node: AnyNode, findings: JsBindingFinding[]): void {
+  if (node.type !== 'CallExpression') return;
+  const callee = node.callee as AnyNode;
+  if (callee.type !== 'MemberExpression' || callee.computed) return;
+  const prop = callee.property as AnyNode;
+  const obj = callee.object as AnyNode;
+  if (prop.type !== 'Identifier' || prop.name !== '$watch') return;
+  if (obj.type !== 'ThisExpression') return;
+  const args = (node.arguments as AnyNode[]) ?? [];
+  const getter = args[0];
+  if (getter && (getter.type === 'FunctionExpression' || getter.type === 'ArrowFunctionExpression')) return;
+  const target = getter ?? prop;
+  findings.push({
+    rule: 'js/watch-getter',
+    message:
+      "$watch() getter must be a function. The runtime calls getter.call(page) immediately, so a string path throws and the watcher is not registered. Read the field with this inside the function.",
+    start: target.start,
+    end: target.end,
+  });
 }
 
 function duplicateKeys(node: AnyNode, findings: JsBindingFinding[]): void {

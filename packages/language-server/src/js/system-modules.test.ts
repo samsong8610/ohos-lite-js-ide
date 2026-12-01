@@ -74,9 +74,8 @@ describe('completeThis', () => {
       ['onInit', 'method', 'lifecycle'],
       ...PAGE_LIFECYCLE.filter((h) => h !== 'onInit').map((h) => [h, 'method', 'lifecycle']),
       ['$refs', 'property', 'Record<string, element>'],
-      ['$app', 'property', 'app.js ViewModel'],
       ['$t', 'function', '$t(path: string, params?: object): string'],
-      ['$watch', 'function', '$watch(getter, callback): Observer'],
+      ['$watch', 'function', '$watch(getter: () => any, callback: (newValue, oldValue) => void)'],
     ]);
     expect(items[0]!.replace).toEqual({ start: at('this.', 0), end: at('this.', 0) });
     expect(items.find((i) => i.label === '$t')!.documentation).toContain('i18n');

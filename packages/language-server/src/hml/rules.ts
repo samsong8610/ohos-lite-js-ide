@@ -31,6 +31,7 @@ export const RULES = {
   'js/undef': 'error',
   'js/duplicate-key': 'error',
   'js/strict-syntax': 'error',
+  'js/watch-getter': 'error',
   'js/unused': 'warning',
   'js/unreachable': 'warning',
   'prj/missing-app-module': 'error',

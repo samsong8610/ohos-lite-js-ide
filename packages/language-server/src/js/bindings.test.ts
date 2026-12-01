@@ -37,6 +37,8 @@ describe('checkJsBindings', () => {
     expect(findings('function f(a) { return a; } f(1);')).toEqual([]);
     expect(findings('function f() { return arguments[0]; } f();')).toEqual([]);
     expect(findings('new Map(); new Set(); new Promise(function (r) { r(); });')).toEqual([]);
+    expect(findings('export default { onInit() { console.info(getApp().data.msg); } };')).toEqual([]);
+    expect(findings("canIUse('SystemCapability.X'); requireNative('system.app'); require('@system.app');")).toEqual([]);
     expect(findings('new WeakMap();')).toEqual([]);
   });
 
@@ -60,5 +62,16 @@ describe('checkJsBindings', () => {
     expect(findings('{ let i = 1; } i = 2;').map((f) => f[0])).toEqual(['js/undef', 'js/unused']);
     expect(findings('function outer() { var n = 1; function inner() { return n; } return inner(); } outer();')).toEqual([]);
     expect(findings('arguments;').map((f) => f[0])).toEqual(['js/undef']);
+  });
+
+  it('requires this.$watch to take a function getter', () => {
+    expect(
+      findings("export default { onInit() { this.$watch('count', function (value) { value; }); } };").map((f) => f[0]),
+    ).toEqual(['js/watch-getter']);
+    expect(
+      findings(
+        'export default { onInit() { this.$watch(function () { return this.count; }, function (value, old) { value; old; }); } };',
+      ),
+    ).toEqual([]);
   });
 });

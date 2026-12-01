@@ -124,14 +124,16 @@ declare function canIUse(...args: any[]): boolean;
 // \`@this {OhjsViewModel}\` to get them from the TypeScript service; OHJS also completes
 // \`this.\` (data, methods, lifecycle) directly.
 interface OhjsViewModel {
-  /** Elements with a \`ref\` attribute in the page's hml. */
+  /** Elements with a \`ref\` attribute in the page's hml. Written during render; readable from onReady. */
   $refs: Record<string, any>;
-  /** The application object defined in app.js. */
-  $app: any;
-  /** Translates an i18n key from i18n/<locale>.json. */
+  /** Translates an i18n key from i18n/<locale>.json. Dots are allowed in the key. */
   $t(path: string, params?: object | any[]): string;
-  /** Observes a data path; the callback receives (newValue, oldValue). */
-  $watch(getter: string | (() => any), callback: string | ((newValue: any, oldValue: any) => void)): any;
+  /**
+   * Watches fields the getter reads. The runtime calls getter.call(page) immediately, so getter must be
+   * a function; a string path throws and the watcher is not registered. callback is invoked as
+   * callback.call(page, newValue, oldValue). App data is getApp().data, not a page member.
+   */
+  $watch(getter: () => any, callback: (newValue: any, oldValue: any) => void): any;
   [member: string]: any;
 }
 `;

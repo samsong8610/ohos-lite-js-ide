@@ -11,7 +11,7 @@ import { OhjsError } from '@ohjs/core';
 import { checkEs5 } from '@ohjs/language-server/out/js/es5';
 import { checkJsBindings } from '@ohjs/language-server/out/js/bindings';
 
-const BUILD_ERRORS = new Set(['js/undef', 'js/duplicate-key', 'js/strict-syntax']);
+const BUILD_ERRORS = new Set(['js/undef', 'js/duplicate-key', 'js/strict-syntax', 'js/watch-getter']);
 
 /** Fail the HAP build on page-script errors before ace-loader runs. Warnings stay in the editor. */
 export function assertPageScripts(configPath: string): void {
