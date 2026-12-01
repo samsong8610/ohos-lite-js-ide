@@ -40,6 +40,7 @@ import {
   type DebugLineTable,
 } from './debug-lines.js';
 import { StopGate } from './stop-gate.js';
+import { VariableInspector } from './value-inspect.js';
 
 function launchGlobalArgs(launch: OhjsLaunchRequestArguments): string[] {
   if (launch.hdcGlobalArgs) return launch.hdcGlobalArgs;
@@ -73,6 +74,7 @@ export class OhjsDebugSession extends LoggingDebugSession {
   private threadId = 1;
   private lineTable?: DebugLineTable;
   private readonly stopGate = new StopGate();
+  private readonly inspector = new VariableInspector();
   private restoreSnapshot = false;
   private ending?: Promise<void>;
   private logStream?: IStreamingProcess;
@@ -191,6 +193,7 @@ export class OhjsDebugSession extends LoggingDebugSession {
   }
 
   private sendStopped(reason: string): void {
+    this.inspector.reset();
     this.sendEvent(new StoppedEvent(reason, this.threadId));
   }
 
@@ -325,8 +328,8 @@ export class OhjsDebugSession extends LoggingDebugSession {
       return;
     }
     const chain = await client.scopeChain();
-    const scopes = chain.map((s) => new Scope(s.kindName, s.level, false));
-    response.body = { scopes };
+    const built = await this.inspector.buildScopes(chain, (expression) => client.evaluate(expression, 0));
+    response.body = { scopes: built.map((s) => new Scope(s.name, s.variablesReference, s.expensive)) };
     this.sendResponse(response);
   }
 
@@ -335,21 +338,17 @@ export class OhjsDebugSession extends LoggingDebugSession {
     args: DebugProtocol.VariablesArguments,
   ): Promise<void> {
     const client = this.client;
-    const level = args.variablesReference;
-    if (!client?.stopped || level < 0) {
+    if (!client?.stopped || args.variablesReference < 0) {
       response.body = { variables: [] };
       this.sendResponse(response);
       return;
     }
-    const vars = await client.scopeVariables(level);
     response.body = {
-      variables: vars.map((v) => ({
-        name: v.name,
-        value: v.value,
-        type: v.typeName,
-        variablesReference: 0,
-        evaluateName: v.name,
-      })),
+      variables: await this.inspector.buildVariables(
+        args.variablesReference,
+        (expression) => client.evaluate(expression, 0),
+        (level) => client.scopeVariables(level),
+      ),
     };
     this.sendResponse(response);
   }
