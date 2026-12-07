@@ -13,11 +13,11 @@ export function formatOhjsHostError(e: unknown): { log: string; toast: string } 
   }
   const base = `[${e.code}] ${e.message}`;
   let hint = e.detail.hint;
-  if (isOhjsError(e, 'BLD-TOOL-MISSING') && e.message.toLowerCase().includes('restool')) {
+  if (isOhjsError(e, 'BLD-TOOL-MISSING') && e.message.toLowerCase().includes('restool') && !hint) {
     hint = RESTOOL_MISSING_HINT;
   }
   const log = hint ? `${base}\nHint: ${hint}` : base;
-  if (isOhjsError(e, 'BLD-TOOL-MISSING') && e.message.toLowerCase().includes('restool')) {
+  if (isOhjsError(e, 'BLD-TOOL-MISSING') && e.message.toLowerCase().includes('restool') && !e.detail.hint) {
     return {
       log,
       toast: `OHJS build: restool is missing. ${RESTOOL_MISSING_HINT}`,

@@ -146,11 +146,9 @@ export async function runBuild(
   const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (!root) throw new OhjsError('BLD-NO-PROJECT', 'No workspace folder');
   const buildCfg = vscode.workspace.getConfiguration('ohjs.build');
-  const toolsCfg = vscode.workspace.getConfiguration('ohjs.tools');
   const backend = buildCfg.get<'auto' | 'fixture' | 'ace-loader'>('backend', 'auto');
   const aceLoaderPath = buildCfg.get<string>('aceLoaderPath', '').trim() || undefined;
   const buildMode = opts?.buildMode ?? buildCfg.get<'debug' | 'release'>('buildMode', 'release');
-  const restoolPath = toolsCfg.get<string>('restoolPath', '').trim() || undefined;
   const sdkPath = vscode.workspace.getConfiguration('ohjs.sdk').get<string>('path', '').trim();
   const debugUdid = vscode.workspace.getConfiguration('ohjs.sign').get<string>('debugUdid', '').trim();
   const sdkSetting = vscode.workspace.getConfiguration('ohjs').get<string>('sdkVersion', '5.0.3');
@@ -169,7 +167,8 @@ export async function runBuild(
         backend,
         aceLoaderPath,
         buildMode,
-        restoolPath,
+        sdkPath: sdkPath || undefined,
+        sdkVersion,
         sign: sdkPath ? { sdkPath, sdkVersion, debugUdid: debugUdid || undefined } : undefined,
         aceLoaderStorageRoot: context.globalStorageUri.fsPath,
         aceLoaderAutoProvision: autoProvision,

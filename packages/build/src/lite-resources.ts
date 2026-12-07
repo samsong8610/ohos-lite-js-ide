@@ -171,6 +171,8 @@ export async function compileEntryResourcesIndex(input: {
   entryAssetsDir: string;
   runner: IProcessRunner;
   restoolPath?: string;
+  sdkPath?: string;
+  sdkVersion?: string;
 }): Promise<void> {
   const table = collectFaResourceTable(input.moduleRoot);
   if (table.length === 0) {
@@ -185,6 +187,8 @@ export async function compileEntryResourcesIndex(input: {
     entryAssetsDir: input.entryAssetsDir,
     runner: input.runner,
     restoolPath: input.restoolPath,
+    sdkPath: input.sdkPath,
+    sdkVersion: input.sdkVersion,
   });
 }
 

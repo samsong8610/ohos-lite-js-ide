@@ -47,6 +47,10 @@ export interface AceLoaderBuildOptions extends AceLoaderDiscoveryOptions {
   buildMode?: AceBuildMode;
   deviceType?: AceDeviceType;
   restoolPath?: string;
+  /** `ohjs.sdk.path`. With `sdkVersion`, locates `toolchains/restool`. */
+  sdkPath?: string;
+  /** Resolved `ohjs.sdkVersion` (`5.0.x` → API 12). */
+  sdkVersion?: string;
   /** When `sdkPath` is set, sign the packed HAP. Empty path leaves the unsigned `<bundle>.hap`. */
   sign?: HapSignOptions;
 }
@@ -153,6 +157,8 @@ export async function runAceLoaderBuild(
     packInfoPath,
     runner,
     restoolPath: opts.restoolPath,
+    sdkPath: opts.sdkPath,
+    sdkVersion: opts.sdkVersion,
     buildMode,
     debugLinesPath,
   });

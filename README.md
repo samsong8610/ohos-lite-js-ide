@@ -124,9 +124,9 @@ and restool on the host:
   vsix). Manual overrides still win: **`ohjs.build.aceLoaderPath`**, env **`OHJS_ACE_LOADER_ROOT`**, or
   `.ohjs/toolchain.json` `aceLoaderRoot` / `aceLoaderMain`. On download/npm failure, set a manual path (see
   [`packages/build/README.md`](packages/build/README.md)).
-- **restool** — set VS Code **`ohjs.tools.restoolPath`** or env **`OHJS_RESTOOL`** to the OpenHarmony SDK
-  **`toolchains/restool`** binary (setting wins when both are set). **restool is not auto-downloaded**; without it,
-  ace-loader builds fail at pack with a visible error pointing here.
+- **restool** — taken from **`ohjs.sdk.path`** and the project SDK version:
+  `{sdk}/{api}/toolchains/restool` or `restool.exe` (`5.0.x` → API `12`). Env **`OHJS_RESTOOL`** is used only when
+  `ohjs.sdk.path` is empty (CI). **restool is not auto-downloaded.**
 
 See [`packages/build/README.md`](packages/build/README.md) and [`docs/GOLD-HAP-ACCEPTANCE.md`](docs/GOLD-HAP-ACCEPTANCE.md).
 

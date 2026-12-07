@@ -6,6 +6,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { OhjsError, createHostPlatform, type IPlatform, type IProcessRunner } from '@ohjs/core';
 import { assertRestoolIndex } from './hap-content';
+import { apiLevelForSdkVersion } from './hap-sign';
 
 function findResourcesIndex(outDir: string): string | undefined {
   const direct = path.join(outDir, 'resources.index');
@@ -28,8 +29,21 @@ function findResourcesIndex(outDir: string): string | undefined {
 }
 
 export interface RestoolPathOptions {
-  /** VS Code `ohjs.tools.restoolPath` (wins over env when set and path exists). */
+  /** Explicit binary (tests). Wins when that file exists. */
   restoolPath?: string;
+  /** `ohjs.sdk.path`. When set, restool is `{path}/{api}/toolchains/restool` or `restool.exe`. */
+  sdkPath?: string;
+  /** Resolved `ohjs.sdkVersion`. `5.0.x` selects API directory `12`. */
+  sdkVersion?: string;
+}
+
+/** `{sdk}/{api}/toolchains/restool` and `restool.exe`. Empty when the version has no API directory. */
+export function sdkRestoolCandidates(sdkPath: string, sdkVersion: string): string[] {
+  const api = apiLevelForSdkVersion(sdkVersion);
+  const root = sdkPath.trim();
+  if (!api || !root) return [];
+  const dir = path.join(root, api, 'toolchains');
+  return [path.join(dir, 'restool'), path.join(dir, 'restool.exe')];
 }
 
 /** Resolve a configured restool path when the file exists (Windows: try `.exe` / strip `.exe`). */
@@ -53,10 +67,17 @@ export function resolveExistingRestoolCandidate(
 }
 
 export function resolveRestoolPath(opts?: RestoolPathOptions): string | undefined {
-  const setting = opts?.restoolPath?.trim();
-  if (setting) {
-    const hit = resolveExistingRestoolCandidate(setting);
+  const explicit = opts?.restoolPath?.trim();
+  if (explicit) {
+    const hit = resolveExistingRestoolCandidate(explicit);
     if (hit) return hit;
+  }
+  const sdkPath = opts?.sdkPath?.trim();
+  if (sdkPath) {
+    for (const candidate of sdkRestoolCandidates(sdkPath, opts?.sdkVersion ?? '')) {
+      if (fs.existsSync(candidate)) return candidate;
+    }
+    return undefined;
   }
   const env = process.env.OHJS_RESTOOL?.trim();
   if (env) {
@@ -67,10 +88,8 @@ export function resolveRestoolPath(opts?: RestoolPathOptions): string | undefine
 }
 
 export const RESTOOL_MISSING_HINT =
-  'Set VS Code ohjs.tools.restoolPath or env OHJS_RESTOOL to your OpenHarmony SDK toolchains/restool ' +
-  '(e.g. C:\\OpenHarmony\\Sdk\\11\\toolchains\\restool.exe or …/ohos-sdk-…/toolchains/restool). ' +
-  'On Windows you may omit `.exe`; OHJS will try appending it when the bare path is missing. ' +
-  'restool cannot be downloaded automatically — see README G2.';
+  'Set ohjs.sdk.path to the OpenHarmony SDK root. restool is {sdk}/{api}/toolchains/restool or restool.exe ' +
+  '(5.0.x uses API 12). Env OHJS_RESTOOL is used only when ohjs.sdk.path is empty. restool is not downloaded.';
 
 export interface RestoolCompileInput {
   moduleRoot: string;
@@ -80,19 +99,26 @@ export interface RestoolCompileInput {
   entryAssetsDir: string;
   runner: IProcessRunner;
   restoolPath?: string;
+  sdkPath?: string;
+  sdkVersion?: string;
 }
 
 /**
  * Run SDK `restool` to emit a real `resources.index` (Restool 2.x header).
- * Requires {@link OHJS_RESTOOL} pointing at the host toolchains binary.
+ * Resolved from `sdkPath` + `sdkVersion` (`{api}/toolchains/restool[.exe]`), else `OHJS_RESTOOL`.
  */
 export async function runRestoolCompile(input: RestoolCompileInput): Promise<void> {
-  const restool = resolveRestoolPath({ restoolPath: input.restoolPath });
+  const restool = resolveRestoolPath({
+    restoolPath: input.restoolPath,
+    sdkPath: input.sdkPath,
+    sdkVersion: input.sdkVersion,
+  });
   if (!restool) {
+    const expected = sdkRestoolCandidates(input.sdkPath ?? '', input.sdkVersion ?? '');
     throw new OhjsError(
       'BLD-TOOL-MISSING',
       'Gold HAP pack requires OpenHarmony SDK restool (resources.index)',
-      { hint: RESTOOL_MISSING_HINT },
+      { hint: expected.length > 0 ? expected.join(' or ') : RESTOOL_MISSING_HINT },
     );
   }
 

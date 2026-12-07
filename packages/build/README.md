@@ -12,7 +12,7 @@ The VS Code command **OHJS: Clean** calls `cleanBuildOutputs(workspaceRoot)` to 
 | **`ace-loader`** | Webpack lite build + FA HAP pack (`config.json`, `assets/…`, `pack.info`)            |
 | **`auto`**       | ace-loader when install is discovered; otherwise fixture (unless manual paths below) |
 
-When **`ohjs.build.aceLoaderPath`**, **`ohjs.tools.restoolPath`**, or env ace-loader overrides are set, OHJS **does not** silently fall back to the fixture source-tree HAP if webpack or pack fails — the build fails with `BLD-FAILED` / `BLD-TOOL-MISSING` instead. Check the OHJS output channel for `build (ace-loader):` vs `build (fixture):` (fixture is CI/smoke only, zip contains `src/main/…`, not gold `assets/js/…`).
+When **`ohjs.build.aceLoaderPath`**, **`ohjs.sdk.path`**, or env ace-loader overrides are set, OHJS **does not** silently fall back to the fixture source-tree HAP if webpack or pack fails — the build fails with `BLD-FAILED` / `BLD-TOOL-MISSING` instead. Check the OHJS output channel for `build (ace-loader):` vs `build (fixture):` (fixture is CI/smoke only, zip contains `src/main/…`, not gold `assets/js/…`).
 
 ## ace-loader discovery (in order)
 
@@ -63,8 +63,7 @@ With environment (also merged into the process env):
 
 Pack step validates **real** Jerry bytecode (`JRRY1` magic on every `.bc`) and **Restool** `resources.index` (`Restool ` header). The packer does **not** synthesize placeholder `.bc` or index files.
 
-Set VS Code **`ohjs.tools.restoolPath`** or env **`OHJS_RESTOOL`** to the OpenHarmony SDK `toolchains/restool`
-binary (setting wins when both are set; same invocation as DevEco: `-i src/main -j config.json -p bundleName -o … -r ResourceTable.txt -f`). On **Windows**, you may configure `…/restool` without `.exe`; OHJS tries appending `.exe` when the bare path is missing. **restool is not auto-downloaded.**
+restool is `{ohjs.sdk.path}/{api}/toolchains/restool` or `restool.exe` (`5.0.x` → API `12`). Env **`OHJS_RESTOOL`** applies only when `ohjs.sdk.path` is empty. Invocation matches DevEco: `-i src/main -j config.json -p bundleName -o … -r ResourceTable.txt -f`. **restool is not auto-downloaded.**
 
 Example:
 

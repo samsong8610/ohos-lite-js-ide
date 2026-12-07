@@ -7,7 +7,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { HostPlatform, createHostPlatform } from '@ohjs/core';
 import { afterEach, describe, expect, it } from 'vitest';
-import { resolveExistingRestoolCandidate, resolveRestoolPath } from './lite-restool';
+import { resolveExistingRestoolCandidate, resolveRestoolPath, sdkRestoolCandidates } from './lite-restool';
 
 const win32 = new HostPlatform({ kind: 'win32' });
 const linux = new HostPlatform({ kind: 'linux' });
@@ -70,6 +70,22 @@ describe('resolveRestoolPath', () => {
     const withExe = `${bare}.exe`;
     fs.writeFileSync(withExe, '');
     expect(resolveRestoolPath({ restoolPath: bare })).toBe(withExe);
+  });
+
+  it('derives restool.exe from sdk path and sdkVersion on any host', () => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ohjs-restool-'));
+    const exe = path.join(tmpDir, '12', 'toolchains', 'restool.exe');
+    fs.mkdirSync(path.dirname(exe), { recursive: true });
+    fs.writeFileSync(exe, '');
+    const envOnly = path.join(tmpDir, 'env-restool');
+    fs.writeFileSync(envOnly, '');
+    process.env.OHJS_RESTOOL = envOnly;
+    expect(sdkRestoolCandidates(tmpDir, '5.0.3')).toEqual([
+      path.join(tmpDir, '12', 'toolchains', 'restool'),
+      exe,
+    ]);
+    expect(resolveRestoolPath({ sdkPath: tmpDir, sdkVersion: '5.0.2' })).toBe(exe);
+    expect(resolveRestoolPath({ sdkPath: tmpDir, sdkVersion: '6.1-lts' })).toBeUndefined();
   });
 
   it.runIf(host.kind !== 'win32')('resolveRestoolPath on non-win32 host ignores .exe-only sibling', () => {

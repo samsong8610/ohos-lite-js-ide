@@ -214,6 +214,8 @@ export interface FaHapPackInput {
   packInfoPath?: string;
   runner: IProcessRunner;
   restoolPath?: string;
+  sdkPath?: string;
+  sdkVersion?: string;
   /** `debug` skips Jerry `.bc` checks and writes {@link debugLinesPath}. */
   buildMode?: 'debug' | 'release';
   debugLinesPath?: string;
@@ -243,6 +245,8 @@ export async function packFaHap(input: FaHapPackInput): Promise<void> {
     entryAssetsDir: entryAssets,
     runner: input.runner,
     restoolPath: input.restoolPath,
+    sdkPath: input.sdkPath,
+    sdkVersion: input.sdkVersion,
   });
 
   const packaged = enrichPackagedConfig(sourceConfig, {

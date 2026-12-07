@@ -30,8 +30,12 @@ export interface BuildOptions {
   aceLoaderMain?: string;
   /** VS Code `ohjs.build.aceLoaderPath` — ace-loader root with webpack.lite.config.js */
   aceLoaderPath?: string;
-  /** VS Code `ohjs.tools.restoolPath` — OpenHarmony SDK restool (overrides OHJS_RESTOOL when set). */
+  /** Explicit restool binary. Production leaves this empty and uses `sdkPath` + `sdkVersion`. */
   restoolPath?: string;
+  /** VS Code `ohjs.sdk.path`. Locates restool and, when set, signs the HAP. */
+  sdkPath?: string;
+  /** Resolved `ohjs.sdkVersion`. */
+  sdkVersion?: string;
   /** VS Code `ohjs.build.buildMode` — ace-loader webpack `--env buildMode=` (default release for Jerry `.bc`). */
   buildMode?: AceBuildMode;
   /** Set when `ohjs.sdk.path` is configured. Absent or blank path skips HAP signing. */
@@ -108,6 +112,8 @@ export async function buildProject(
           ...discovery,
           outDir,
           restoolPath: opts.restoolPath,
+          sdkPath: opts.sdkPath,
+          sdkVersion: opts.sdkVersion,
           buildMode: opts.buildMode,
           sign: opts.sign,
         });

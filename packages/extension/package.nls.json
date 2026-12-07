@@ -1,7 +1,6 @@
 {
   "capabilities.untrusted": "Device deployment and external tools are disabled in untrusted workspaces.",
   "config.tools.hdcPath": "Path to the hdc executable. Empty = auto-detect (overrides version-aware selection).",
-  "config.tools.restoolPath": "Path to the OpenHarmony SDK `toolchains/restool` binary for gold HAP `resources.index`. Overrides `OHJS_RESTOOL` when set. restool is not auto-downloaded.",
   "config.tools.hdcServer": "Host hdc server endpoint for `hdc -s` (e.g. `127.0.0.1:8711` when qemu-ide uses a non-default port). Empty uses the hdc default unless `OHOS_HDC_SERVER_PORT` is set.",
   "config.device.targetKey": "Hdc target key (from Refresh Devices). Empty = auto-select when exactly one device is connected.",
   "config.build.backend": "Build backend: fixture zip (CI), ace-loader when toolchain/env/path is set, or auto.",
@@ -34,7 +33,7 @@
   "debuggers.ohjs.initialName": "Debug OHJS App",
   "debuggers.ohjs.snippetLabel": "OHJS: Debug App",
   "debuggers.ohjs.snippetDesc": "Debug on the hdc target that is already connected (USB OTG or TCP) using an interpreted JS package.",
-  "config.sdk.path": "OpenHarmony SDK root whose child directories are API levels (`12`, `18`, …). When set, ace-loader builds sign the HAP with `hap-sign-tool` from `{path}/{api}/toolchains/lib`. The API directory comes from `ohjs.sdkVersion` (`5.0.x` → `12`). Empty skips signing.",
+  "config.sdk.path": "OpenHarmony SDK root whose child directories are API levels (`12`, `18`, …). ace-loader uses `{path}/{api}/toolchains/restool` (or `restool.exe`) for `resources.index`, and `{path}/{api}/toolchains/lib` to sign the HAP. The API directory comes from `ohjs.sdkVersion` (`5.0.x` → `12`). Empty skips signing and falls back to env `OHJS_RESTOOL` for restool.",
   "config.sign.debugUdid": "Device UDID written into the debug profile. Required when `ohjs.sdk.path` is set and the build mode is debug.",
   "config.sdkVersion": "OpenHarmony SDK version whose component schema drives HML completion and diagnostics. Also selects the API directory under `ohjs.sdk.path` when signing (`5.0.x` → `12`, `5.1.x` → `18`).",
   "config.sdkVersion.503": "OpenHarmony 5.0.3-Release",
