@@ -12,6 +12,7 @@ import {
 } from './ace-loader-config';
 import { findJsSourceRoot, prepareAceModuleRoot } from './fa-prep';
 import { devecoHapOutputPath, devecoPackInfoOutputPath } from './hap-paths';
+import { signBuiltHap, signingRequested, type HapSignOptions } from './hap-sign';
 import { packFaHap, preflightWebpackJerryBytecode } from './hap-packer';
 import type { FaModuleInfo } from './project-info';
 import type { BuildResult } from './types';
@@ -46,6 +47,8 @@ export interface AceLoaderBuildOptions extends AceLoaderDiscoveryOptions {
   buildMode?: AceBuildMode;
   deviceType?: AceDeviceType;
   restoolPath?: string;
+  /** When `sdkPath` is set, sign the packed HAP. Empty path leaves the unsigned `<bundle>.hap`. */
+  sign?: HapSignOptions;
 }
 
 export function webpackLiteCommand(
@@ -156,6 +159,17 @@ export async function runAceLoaderBuild(
 
   if (!fs.existsSync(hapPath)) {
     throw new OhjsError('BLD-FAILED', 'ace-loader build did not produce a HAP', { hint: hapPath });
+  }
+
+  if (signingRequested(opts.sign)) {
+    await signBuiltHap(platform, runner, {
+      sdkPath: opts.sign.sdkPath,
+      sdkVersion: opts.sign.sdkVersion,
+      debugUdid: opts.sign.debugUdid,
+      buildMode,
+      bundleName: module.bundleName,
+      hapPath,
+    });
   }
 
   return { hapPath, module, backend: 'ace-loader', ...(debugLinesPath ? { debugLinesPath } : {}) };

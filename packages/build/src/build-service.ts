@@ -15,6 +15,7 @@ import { runAceLoaderBuild, type AceBuildMode } from './ace-loader-backend';
 import { buildIntentFromOptions } from './build-intent';
 import { runFixtureBuild } from './fixture-backend';
 import { assertPageScripts } from './js-binding-check';
+import type { HapSignOptions } from './hap-sign';
 import { parseFaConfigJson } from './project-info';
 import type { BuildResult } from './types';
 
@@ -33,6 +34,8 @@ export interface BuildOptions {
   restoolPath?: string;
   /** VS Code `ohjs.build.buildMode` — ace-loader webpack `--env buildMode=` (default release for Jerry `.bc`). */
   buildMode?: AceBuildMode;
+  /** Set when `ohjs.sdk.path` is configured. Absent or blank path skips HAP signing. */
+  sign?: HapSignOptions;
   /** When set, auto-download pinned ace-loader into this directory (extension globalStorage). */
   aceLoaderStorageRoot?: string;
   aceLoaderAutoProvision?: boolean;
@@ -106,11 +109,13 @@ export async function buildProject(
           outDir,
           restoolPath: opts.restoolPath,
           buildMode: opts.buildMode,
+          sign: opts.sign,
         });
       } catch (e) {
         if (intent.requiresAceLoaderGoldPack) throw e;
         if (backend === 'ace-loader') throw e;
-        if (e instanceof OhjsError && e.code === 'BLD-TOOL-MISSING') throw e;
+        if (e instanceof OhjsError && (e.code === 'BLD-TOOL-MISSING' || e.code === 'BLD-SIGN-FAILED'))
+          throw e;
         opts.onBuildProgress?.(
           'ace-loader failed; falling back to fixture backend (set ohjs.build.backend to ace-loader to surface errors)',
         );

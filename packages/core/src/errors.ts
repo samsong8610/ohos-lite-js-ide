@@ -37,6 +37,7 @@ export type ErrorCode =
   | 'BLD-FAILED'
   | 'BLD-NO-PROJECT'
   | 'BLD-TOOL-MISSING'
+  | 'BLD-SIGN-FAILED'
   | 'DEP-HAP-PATH'
   | 'DEP-INSTALL-FAILED'
   | 'DEP-UNINSTALL-FAILED'

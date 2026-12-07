@@ -150,6 +150,18 @@
           "scope": "resource",
           "description": "%config.device.display%"
         },
+        "ohjs.sdk.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "%config.sdk.path%"
+        },
+        "ohjs.sign.debugUdid": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "%config.sign.debugUdid%"
+        },
         "ohjs.sdkVersion": {
           "type": "string",
           "enum": [

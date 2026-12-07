@@ -21,6 +21,8 @@ import {
 } from './device-profiles';
 import { buildHdcToolchainContext } from './hdc-context';
 import { depNoTargetHint } from './deploy-host-ux';
+import { readProjectJsonRaw } from './hdc-context';
+import { resolveSdkVersion } from './language-settings';
 
 export interface WorkspaceSession {
   profile: DeviceProfile;
@@ -149,6 +151,10 @@ export async function runBuild(
   const aceLoaderPath = buildCfg.get<string>('aceLoaderPath', '').trim() || undefined;
   const buildMode = opts?.buildMode ?? buildCfg.get<'debug' | 'release'>('buildMode', 'release');
   const restoolPath = toolsCfg.get<string>('restoolPath', '').trim() || undefined;
+  const sdkPath = vscode.workspace.getConfiguration('ohjs.sdk').get<string>('path', '').trim();
+  const debugUdid = vscode.workspace.getConfiguration('ohjs.sign').get<string>('debugUdid', '').trim();
+  const sdkSetting = vscode.workspace.getConfiguration('ohjs').get<string>('sdkVersion', '5.0.3');
+  const sdkVersion = resolveSdkVersion(await readProjectJsonRaw(), sdkSetting).version;
   const platform = createHostPlatform();
   const autoProvision = backend === 'auto' || backend === 'ace-loader';
   const r = await vscode.window.withProgress(
@@ -164,6 +170,7 @@ export async function runBuild(
         aceLoaderPath,
         buildMode,
         restoolPath,
+        sign: sdkPath ? { sdkPath, sdkVersion, debugUdid: debugUdid || undefined } : undefined,
         aceLoaderStorageRoot: context.globalStorageUri.fsPath,
         aceLoaderAutoProvision: autoProvision,
         onBuildProgress: (msg) => output.info(msg),
