@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { OhjsError, type IProcessRunner } from '@ohjs/core';
 import { runRestoolCompile } from './lite-restool';
@@ -40,7 +41,10 @@ function listMediaNames(mediaDir: string): string[] {
     .sort();
 }
 
-/** Collect FA lite base resources (strings + media) in DevEco ResourceTable order. */
+/**
+ * List base strings and media for scaffold checks.
+ * Packaged `labelId` / `iconId` come from restool's ResourceTable, not from these ids.
+ */
 export function collectFaResourceTable(moduleRoot: string): FaResourceEntry[] {
   const base = path.join(moduleRoot, 'src', 'main', 'resources', 'base');
   const strings = readStringJson(path.join(base, 'element', 'string.json'));
@@ -72,6 +76,42 @@ export function lookupResourceId(
 function refName(ref: string, prefix: string): string | undefined {
   if (!ref.startsWith(prefix)) return undefined;
   return ref.slice(prefix.length);
+}
+
+function requireResourceId(
+  entries: FaResourceEntry[],
+  kind: FaResourceKind,
+  name: string,
+  field: string,
+): number {
+  const id = lookupResourceId(entries, kind, name);
+  if (id === undefined) {
+    const prefix = kind === 'media' ? '$media:' : '$string:';
+    throw new OhjsError('BLD-FAILED', `config.json ${field} ${prefix}${name} has no id in the restool resource table`);
+  }
+  return id;
+}
+
+/** Locale `string.json` names must already exist in `base`. Language dirs only override values. */
+export function assertLocaleStringsInBase(moduleRoot: string): void {
+  const resources = path.join(moduleRoot, 'src', 'main', 'resources');
+  if (!fs.existsSync(resources)) return;
+  const baseNames = new Set(
+    readStringJson(path.join(resources, 'base', 'element', 'string.json')).map((s) => s.name),
+  );
+  for (const qual of fs.readdirSync(resources)) {
+    if (qual === 'base') continue;
+    const file = path.join(resources, qual, 'element', 'string.json');
+    for (const item of readStringJson(file)) {
+      if (!baseNames.has(item.name)) {
+        throw new OhjsError(
+          'BLD-FAILED',
+          `Locale string "${item.name}" in ${qual} is missing from base/element/string.json`,
+          { hint: file },
+        );
+      }
+    }
+  }
 }
 
 export function findMediaFile(mediaDir: string, resourceName: string): string | undefined {
@@ -126,24 +166,22 @@ export function enrichPackagedConfig(
     const desc = typeof a['description'] === 'string' ? refName(a['description'], '$string:') : undefined;
     const label = typeof a['label'] === 'string' ? refName(a['label'], '$string:') : undefined;
     const isPage = a['type'] === undefined || a['type'] === 'page';
-    if (desc) {
-      const id = lookupResourceId(ctx.resourceTable, 'string', desc);
-      if (id !== undefined) a['descriptionId'] = id;
-    }
-    if (label) {
-      const id = lookupResourceId(ctx.resourceTable, 'string', label);
-      if (id !== undefined) a['labelId'] = id;
-    }
+    if (desc) a['descriptionId'] = requireResourceId(ctx.resourceTable, 'string', desc, 'description');
+    if (label) a['labelId'] = requireResourceId(ctx.resourceTable, 'string', label, 'label');
     if (isPage && (typeof a['icon'] !== 'string' || a['icon'].length === 0)) {
       a['icon'] = '$media:icon';
     }
     const iconRef = typeof a['icon'] === 'string' ? refName(a['icon'], '$media:') : undefined;
-    if (iconRef) {
-      const id = lookupResourceId(ctx.resourceTable, 'media', iconRef);
-      if (id !== undefined) a['iconId'] = id;
-    }
+    if (iconRef) a['iconId'] = requireResourceId(ctx.resourceTable, 'media', iconRef, 'icon');
     return a;
   });
+
+  const perms = Array.isArray(module['reqPermissions']) ? module['reqPermissions'] : [];
+  for (const raw of perms) {
+    if (!isObject(raw) || typeof raw['reason'] !== 'string') continue;
+    const reason = refName(raw['reason'], '$string:');
+    if (reason) requireResourceId(ctx.resourceTable, 'string', reason, 'reqPermissions.reason');
+  }
 
   if (!Array.isArray(module['deviceType']) || module['deviceType'].length === 0) {
     module['deviceType'] = ctx.deviceType;
@@ -152,16 +190,26 @@ export function enrichPackagedConfig(
   return { ...source, app, module, deviceConfig: source['deviceConfig'] ?? {} };
 }
 
-export function stageEntryResources(moduleRoot: string, entryAssetsRoot: string): FaResourceEntry[] {
-  const table = collectFaResourceTable(moduleRoot);
-  const resourcesDst = path.join(entryAssetsRoot, 'resources');
-  fs.mkdirSync(resourcesDst, { recursive: true });
-  const mediaSrc = path.join(moduleRoot, 'src', 'main', 'resources', 'base', 'media');
-  const mediaDst = path.join(resourcesDst, 'base', 'media');
-  if (fs.existsSync(mediaSrc)) {
-    copyDir(mediaSrc, mediaDst);
+/**
+ * When `base/media` has no `icon`, copy `src/main` and add the built-in icon so restool
+ * assigns `iconId` for the same file that lands in the HAP. The project tree is left unchanged.
+ */
+function prepareRestoolInput(moduleRoot: string): { inputDir: string; cleanup?: string } {
+  const mainSrc = path.join(moduleRoot, 'src', 'main');
+  const mediaDir = path.join(mainSrc, 'resources', 'base', 'media');
+  const strings = readStringJson(path.join(mainSrc, 'resources', 'base', 'element', 'string.json'));
+  const media = listMediaNames(mediaDir);
+  if (strings.length === 0 && media.length === 0) {
+    throw new OhjsError('BLD-FAILED', 'Cannot compile resources.index: module has no lite resources', {
+      hint: moduleRoot,
+    });
   }
-  return table;
+  if (findMediaFile(mediaDir, 'icon')) return { inputDir: mainSrc };
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ohjs-restool-input-'));
+  const copy = path.join(tmp, 'main');
+  copyDir(mainSrc, copy);
+  ensureDefaultLauncherIcon(copy);
+  return { inputDir: copy, cleanup: tmp };
 }
 
 export async function compileEntryResourcesIndex(input: {
@@ -173,23 +221,24 @@ export async function compileEntryResourcesIndex(input: {
   restoolPath?: string;
   sdkPath?: string;
   sdkVersion?: string;
-}): Promise<void> {
-  const table = collectFaResourceTable(input.moduleRoot);
-  if (table.length === 0) {
-    throw new OhjsError('BLD-FAILED', 'Cannot compile resources.index: module has no lite resources', {
-      hint: input.moduleRoot,
+}): Promise<FaResourceEntry[]> {
+  assertLocaleStringsInBase(input.moduleRoot);
+  const prepared = prepareRestoolInput(input.moduleRoot);
+  try {
+    return await runRestoolCompile({
+      moduleRoot: input.moduleRoot,
+      configPath: input.configPath,
+      bundleName: input.bundleName,
+      entryAssetsDir: input.entryAssetsDir,
+      runner: input.runner,
+      restoolPath: input.restoolPath,
+      sdkPath: input.sdkPath,
+      sdkVersion: input.sdkVersion,
+      inputDir: prepared.inputDir,
     });
+  } finally {
+    if (prepared.cleanup) fs.rmSync(prepared.cleanup, { recursive: true, force: true });
   }
-  await runRestoolCompile({
-    moduleRoot: input.moduleRoot,
-    configPath: input.configPath,
-    bundleName: input.bundleName,
-    entryAssetsDir: input.entryAssetsDir,
-    runner: input.runner,
-    restoolPath: input.restoolPath,
-    sdkPath: input.sdkPath,
-    sdkVersion: input.sdkVersion,
-  });
 }
 
 function copyDir(src: string, dst: string): void {

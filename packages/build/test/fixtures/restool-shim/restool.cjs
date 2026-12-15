@@ -42,6 +42,29 @@ if (bundle && bundle !== 'com.example.hellolite') {
 fs.mkdirSync(outDir, { recursive: true });
 fs.copyFileSync(indexFixture, path.join(outDir, 'resources.index'));
 
+function copyDir(src, dst) {
+  fs.mkdirSync(dst, { recursive: true });
+  for (const name of fs.readdirSync(src)) {
+    const from = path.join(src, name);
+    const to = path.join(dst, name);
+    if (fs.statSync(from).isDirectory()) copyDir(from, to);
+    else fs.copyFileSync(from, to);
+  }
+}
+
+const inputPath = opt('-i');
+if (inputPath) {
+  const resources = path.join(inputPath, 'resources');
+  if (fs.existsSync(resources) && fs.statSync(resources).isDirectory()) {
+    for (const qual of fs.readdirSync(resources)) {
+      const media = path.join(resources, qual, 'media');
+      if (fs.existsSync(media) && fs.statSync(media).isDirectory()) {
+        copyDir(media, path.join(outDir, 'resources', qual, 'media'));
+      }
+    }
+  }
+}
+
 if (tablePath) {
   fs.mkdirSync(path.dirname(tablePath), { recursive: true });
   fs.writeFileSync(

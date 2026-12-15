@@ -8,13 +8,7 @@ import { OhjsError, type IProcessRunner } from '@ohjs/core';
 import type { FaModuleInfo } from './project-info';
 import { parseFaModuleConfig } from './project-info';
 import { assertJerryBytecode } from './hap-content';
-import {
-  compileEntryResourcesIndex,
-  enrichPackagedConfig,
-  ensureDefaultLauncherIcon,
-  stageEntryResources,
-  type FaResourceEntry,
-} from './lite-resources';
+import { compileEntryResourcesIndex, enrichPackagedConfig } from './lite-resources';
 import { applyDebugLines, writeDebugLineTable, type DebugLineTable } from './debug-lines';
 import { repairNegatedWebpackIife } from './webpack-iife';
 import { packStagingToHap } from './zip-hap';
@@ -128,6 +122,65 @@ export interface StageJsOptions {
   debugLines?: boolean;
 }
 
+const PAGE_LOCALE_FILE = /^[a-z]{2,3}-(?:[A-Z]{2}|[0-9]{3})\.json$/;
+
+function collectLeafKeys(value: unknown, prefix: string, file: string): string[] {
+  if (typeof value === 'string') {
+    if (!prefix) throw new OhjsError('BLD-FAILED', `${file}: i18n root must be an object`);
+    return [prefix];
+  }
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new OhjsError('BLD-FAILED', `${file}: i18n value at ${prefix || '<root>'} must be a string or object`);
+  }
+  const keys: string[] = [];
+  for (const [key, child] of Object.entries(value)) {
+    keys.push(...collectLeafKeys(child, prefix ? `${prefix}.${key}` : key, file));
+  }
+  return keys;
+}
+
+/**
+ * Copy `i18n/<language>-<region>.json` from the JS source tree over webpack output.
+ * `en-US.json` is required. Names such as `zh_CN.json` or `zh-Hans-CN.json` fail the pack.
+ */
+export function stagePageI18n(jsSourceRoot: string, destAbilityDir: string): void {
+  const srcDir = path.join(jsSourceRoot, 'i18n');
+  if (!fs.existsSync(srcDir) || !fs.statSync(srcDir).isDirectory()) {
+    throw new OhjsError('BLD-FAILED', 'i18n/en-US.json is required', { hint: srcDir });
+  }
+  const names = fs.readdirSync(srcDir).sort();
+  if (!names.includes('en-US.json')) {
+    throw new OhjsError('BLD-FAILED', 'i18n/en-US.json is required', { hint: srcDir });
+  }
+  const keySets = new Map<string, string[]>();
+  for (const name of names) {
+    const full = path.join(srcDir, name);
+    if (!fs.statSync(full).isFile() || !PAGE_LOCALE_FILE.test(name)) {
+      throw new OhjsError('BLD-FAILED', `i18n file name is not <language>-<region>.json: ${name}`, {
+        hint: full,
+      });
+    }
+    let json: unknown;
+    try {
+      json = JSON.parse(fs.readFileSync(full, 'utf8')) as unknown;
+    } catch (e) {
+      throw new OhjsError('BLD-FAILED', `Invalid i18n JSON ${name}: ${(e as Error).message}`, { hint: full });
+    }
+    keySets.set(name, collectLeafKeys(json, '', name));
+  }
+  const expected = [...(keySets.get('en-US.json') ?? [])].sort();
+  for (const [name, keys] of keySets) {
+    const got = [...keys].sort();
+    if (got.length !== expected.length || got.some((key, i) => key !== expected[i])) {
+      throw new OhjsError('BLD-FAILED', `i18n/${name} keys differ from i18n/en-US.json`, { hint: srcDir });
+    }
+  }
+  const dest = path.join(destAbilityDir, 'i18n');
+  fs.rmSync(dest, { recursive: true, force: true });
+  fs.mkdirSync(dest, { recursive: true });
+  for (const name of names) fs.copyFileSync(path.join(srcDir, name), path.join(dest, name));
+}
+
 /** Resolve webpack output to `assets/js/<srcPath>/…`. */
 export function stageJsAbilityTree(
   jsBuildDir: string,
@@ -236,9 +289,8 @@ export async function packFaHap(input: FaHapPackInput): Promise<void> {
   const layout = parseFaModuleConfig(sourceConfig);
   const moduleName = input.module.moduleName || 'entry';
   const entryAssets = path.join(staging, 'assets', moduleName);
-  const resourceTable: FaResourceEntry[] = stageEntryResources(input.module.moduleRoot, entryAssets);
-  ensureDefaultLauncherIcon(entryAssets);
-  await compileEntryResourcesIndex({
+  fs.mkdirSync(entryAssets, { recursive: true });
+  const resourceTable = await compileEntryResourcesIndex({
     moduleRoot: input.module.moduleRoot,
     configPath: input.module.configPath,
     bundleName: input.module.bundleName,
@@ -263,6 +315,7 @@ export async function packFaHap(input: FaHapPackInput): Promise<void> {
     requireBytecode: !debug,
     debugLines: debug,
   });
+  stagePageI18n(input.jsSourceRoot, jsDest);
   if (input.debugLinesPath) writeDebugLineTable(input.debugLinesPath, table ?? { files: [] });
 
   const packInfoStaging = path.join(staging, 'pack.info');

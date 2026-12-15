@@ -7,6 +7,7 @@ import * as path from 'path';
 import { OhjsError, createHostPlatform, type IPlatform, type IProcessRunner } from '@ohjs/core';
 import { assertRestoolIndex } from './hap-content';
 import { apiLevelForSdkVersion } from './hap-sign';
+import type { FaResourceEntry, FaResourceKind } from './lite-resources';
 
 function findResourcesIndex(outDir: string): string | undefined {
   const direct = path.join(outDir, 'resources.index');
@@ -101,13 +102,56 @@ export interface RestoolCompileInput {
   restoolPath?: string;
   sdkPath?: string;
   sdkVersion?: string;
+  /** FA `src/main` passed to restool `-i`. Defaults to `moduleRoot/src/main`. */
+  inputDir?: string;
+}
+
+const RESOURCE_TABLE_LINE = /^(string|media)\s+(\S+)\s+(0x[0-9a-fA-F]+)$/;
+
+/** Parse restool `-r` output. Ids are used as packaged `labelId` / `iconId`. */
+export function parseResourceTable(text: string): FaResourceEntry[] {
+  const entries: FaResourceEntry[] = [];
+  const seen = new Set<string>();
+  let any = false;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    any = true;
+    const match = RESOURCE_TABLE_LINE.exec(line);
+    if (!match) {
+      throw new OhjsError('BLD-FAILED', `Cannot parse ResourceTable.txt line: ${line}`);
+    }
+    const kind = match[1] as FaResourceKind;
+    const name = match[2]!;
+    const key = `${kind}:${name}`;
+    if (seen.has(key)) {
+      throw new OhjsError('BLD-FAILED', `ResourceTable.txt repeats ${key}`);
+    }
+    seen.add(key);
+    entries.push({ kind, name, id: Number.parseInt(match[3]!, 16) });
+  }
+  if (!any) {
+    throw new OhjsError('BLD-FAILED', 'ResourceTable.txt is empty');
+  }
+  return entries;
+}
+
+function copyDir(src: string, dst: string): void {
+  fs.mkdirSync(dst, { recursive: true });
+  for (const name of fs.readdirSync(src)) {
+    const from = path.join(src, name);
+    const to = path.join(dst, name);
+    if (fs.statSync(from).isDirectory()) copyDir(from, to);
+    else fs.copyFileSync(from, to);
+  }
 }
 
 /**
  * Run SDK `restool` to emit a real `resources.index` (Restool 2.x header).
  * Resolved from `sdkPath` + `sdkVersion` (`{api}/toolchains/restool[.exe]`), else `OHJS_RESTOOL`.
+ * Installs `resources/` (every qualifier) beside `resources.index` and returns restool's id table.
  */
-export async function runRestoolCompile(input: RestoolCompileInput): Promise<void> {
+export async function runRestoolCompile(input: RestoolCompileInput): Promise<FaResourceEntry[]> {
   const restool = resolveRestoolPath({
     restoolPath: input.restoolPath,
     sdkPath: input.sdkPath,
@@ -122,7 +166,7 @@ export async function runRestoolCompile(input: RestoolCompileInput): Promise<voi
     );
   }
 
-  const mainSrc = path.join(input.moduleRoot, 'src', 'main');
+  const mainSrc = input.inputDir ?? path.join(input.moduleRoot, 'src', 'main');
   const workDir = path.join(input.entryAssetsDir, '.restool-work');
   fs.rmSync(workDir, { recursive: true, force: true });
   fs.mkdirSync(workDir, { recursive: true });
@@ -145,21 +189,32 @@ export async function runRestoolCompile(input: RestoolCompileInput): Promise<voi
     ? { file: process.execPath, args: [restool, ...args] }
     : { file: restool, args };
 
-  const result = await input.runner.run(cmd, { timeoutMs: 120000 });
-  if (result.exitCode !== 0) {
-    throw new OhjsError('BLD-FAILED', `restool failed: ${result.stderr || result.stdout}`, {
-      hint: restool,
-      exitCode: result.exitCode,
-    });
-  }
+  try {
+    const result = await input.runner.run(cmd, { timeoutMs: 120000 });
+    if (result.exitCode !== 0) {
+      throw new OhjsError('BLD-FAILED', `restool failed: ${result.stderr || result.stdout}`, {
+        hint: restool,
+        exitCode: result.exitCode,
+      });
+    }
 
-  const produced = findResourcesIndex(workDir);
-  if (!produced) {
-    throw new OhjsError('BLD-FAILED', 'restool did not produce resources.index', { hint: workDir });
+    const produced = findResourcesIndex(workDir);
+    if (!produced) {
+      throw new OhjsError('BLD-FAILED', 'restool did not produce resources.index', { hint: workDir });
+    }
+    const buf = fs.readFileSync(produced);
+    assertRestoolIndex(buf, produced);
+    if (!fs.existsSync(tablePath)) {
+      throw new OhjsError('BLD-FAILED', 'restool did not write ResourceTable.txt', { hint: tablePath });
+    }
+    const table = parseResourceTable(fs.readFileSync(tablePath, 'utf8'));
+    fs.copyFileSync(produced, path.join(input.entryAssetsDir, 'resources.index'));
+    const resourcesSrc = path.join(workDir, 'resources');
+    if (fs.existsSync(resourcesSrc) && fs.statSync(resourcesSrc).isDirectory()) {
+      copyDir(resourcesSrc, path.join(input.entryAssetsDir, 'resources'));
+    }
+    return table;
+  } finally {
+    fs.rmSync(workDir, { recursive: true, force: true });
   }
-  const buf = fs.readFileSync(produced);
-  assertRestoolIndex(buf, produced);
-  const dest = path.join(input.entryAssetsDir, 'resources.index');
-  fs.copyFileSync(produced, dest);
-  fs.rmSync(workDir, { recursive: true, force: true });
 }

@@ -5,9 +5,14 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { HostPlatform, createHostPlatform } from '@ohjs/core';
+import { HostPlatform, OhjsError, createHostPlatform } from '@ohjs/core';
 import { afterEach, describe, expect, it } from 'vitest';
-import { resolveExistingRestoolCandidate, resolveRestoolPath, sdkRestoolCandidates } from './lite-restool';
+import {
+  parseResourceTable,
+  resolveExistingRestoolCandidate,
+  resolveRestoolPath,
+  sdkRestoolCandidates,
+} from './lite-restool';
 
 const win32 = new HostPlatform({ kind: 'win32' });
 const linux = new HostPlatform({ kind: 'linux' });
@@ -93,5 +98,19 @@ describe('resolveRestoolPath', () => {
     const bare = path.join(tmpDir, 'restool');
     fs.writeFileSync(`${bare}.exe`, '');
     expect(resolveRestoolPath({ restoolPath: bare })).toBeUndefined();
+  });
+});
+
+describe('parseResourceTable', () => {
+  it('reads restool ids without renumbering', () => {
+    expect(parseResourceTable('string app_name 0x01000005\nmedia icon 0x01000009\n')).toEqual([
+      { kind: 'string', name: 'app_name', id: 0x01000005 },
+      { kind: 'media', name: 'icon', id: 0x01000009 },
+    ]);
+  });
+
+  it('rejects an empty or unreadable table', () => {
+    expect(() => parseResourceTable('\n')).toThrow(OhjsError);
+    expect(() => parseResourceTable('app_name 1\n')).toThrow(/Cannot parse/);
   });
 });
