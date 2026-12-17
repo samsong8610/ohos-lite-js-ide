@@ -36,7 +36,7 @@ assets/js/MainAbility/image_convert_result.txt
 | `*.png`                        | 标准 PNG magic `89504e47…`                                                                                                                          |
 | `config.json` / `pack.info`    | `pack.info`、apiVersion、mainAbility、资源 id 与金样一致。page ability 的 `icon` 保持 `$media:icon` 并写 `iconId`，不改成文件路径，也不补 `visible` |
 | `app.js` / `index.js`          | 与 DevEco ace-loader 产物一致（CI 用 `hellolite-deveco-loader-out` 快照对照金样）                                                                   |
-| `preview_css.json`             | `entry` 键规范化后形状一致（路径/host 差异可忽略）                                                                                                  |
+| `preview_css.json`             | ace-loader 的 CSS 监听缓存。API 8/9 默认写在构建产物里，随 HAP 打包；金样（DevEco 3.1 重放）在文件存在时比对 `entry` 键的文件名（路径/host 差异可忽略）。API 12 默认写到 loader 的 `.lite_cache`，HAP 不含该文件，打包不因此失败 |
 
 ## IDE 构建链
 
@@ -54,7 +54,7 @@ assets/js/MainAbility/image_convert_result.txt
 | `BLD-FAILED` + webpack/restool 详情        | ace 或 restool 执行失败（API12 SDK 需在同一 ace-loader 目录安装依赖）                                                    |
 | `BLD-FAILED` + missing Jerry lite snapshot | 多为 `buildMode=debug`（无 `.bc`）或 release 下缺少 `bin/jerry-snapshot`；IDE 默认 **release**（`ohjs.build.buildMode`） |
 
-金样对照来自 **DevEco 3.1 / API 8**；API 12 SDK 的 ace-loader 在 webpack 成功跑通后仍应产出相同 **zip 布局**（`assets/js/<srcPath>/…`），字节级可能与 API 8 金样不同，但不应再是 `src/main` 源码 zip。
+金样对照来自 **DevEco 3.1 / API 8**。API 12 SDK 的 ace-loader 在 webpack 成功跑通后仍应产出同一套 **zip 布局**（`assets/js/<srcPath>/…`），字节级可能与 API 8 金样不同。API 12 的 HAP 可以不含 `preview_css.json`，该文件留在 loader 的 `.lite_cache`。配置了 ace-loader 时产物是编译后的 `assets/js/…`。
 
 ## 自动化验收
 

@@ -86,13 +86,6 @@ function ensureJsAbilitySidecars(jsAbilityDir: string, jsSourceRoot: string): vo
       });
   }
 
-  const preview = path.join(jsAbilityDir, 'preview_css.json');
-  if (!fs.existsSync(preview)) {
-    throw new OhjsError('BLD-FAILED', 'preview_css.json missing from ace-loader output', {
-      hint: jsAbilityDir,
-    });
-  }
-
   const imageConvert = path.join(jsAbilityDir, 'image_convert_result.txt');
   if (!fs.existsSync(imageConvert)) {
     fs.writeFileSync(imageConvert, '{exitCode:0}');
